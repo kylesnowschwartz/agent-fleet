@@ -579,3 +579,52 @@ test('a /compact turn shows the compaction as a row and answers that it compacte
   expect(chunks.some((c) => c.kind === 'input' && JSON.parse(c.json).kind === 'compact')).toBe(true)
   expect(result.answer).toBe('Compacted the conversation.\n\n— answered by codex, gpt-6-luna')
 })
+
+const askFor = (id: string, command: string) => ({
+  ...ASK,
+  id,
+  command,
+  options: [
+    { optionId: 'approved', name: 'Yes', kind: 'allow_once' },
+    { optionId: 'abort', name: 'No', kind: 'reject_once' },
+  ],
+})
+const DENIED_BY_POLICY = (id: string, command: string) => ({ ...askFor(id, command), relay: 'denied' })
+const WRITE_OUTSIDE = 'printf hello > /home/u/outside.txt'
+
+test('a request the person denies is named in the answer', async ($, on) => {
+  arrange(on, [], { stdout: lines([...CAPTURED.slice(0, 3), askFor('a-1', WRITE_OUTSIDE), ...CAPTURED.slice(10)]) }, { answer: 'No' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await runTurn($)
+  expect(result.answer).toContain(`codex was denied permission to:\n- run \`${WRITE_OUTSIDE}\``)
+})
+
+test('a request the person allows adds nothing to the answer', async ($, on) => {
+  arrange(on, [], { stdout: lines([...CAPTURED.slice(0, 3), askFor('a-1', WRITE_OUTSIDE), ...CAPTURED.slice(10)]) }, { answer: 'Yes' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await runTurn($)
+  expect(result.answer).not.toContain('denied permission')
+  expect(result.answer).toBe('REDIRECTED\n\n— answered by codex, gpt-6.1-sol')
+})
+
+test('every denied request is named, whoever denied it', async ($, on) => {
+  const events = [...CAPTURED.slice(0, 3), DENIED_BY_POLICY('p-1', 'rm -rf build'), askFor('a-1', WRITE_OUTSIDE), ...CAPTURED.slice(10)]
+  arrange(on, [], { stdout: lines(events) }, { answer: 'No' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await runTurn($)
+  expect(result.answer).toContain(`codex was denied permission to:\n- run \`rm -rf build\`\n- run \`${WRITE_OUTSIDE}\``)
+})
+
+test("a request don't-ask mode denies is named in the answer", async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(
+    on,
+    spawns,
+    { stdout: lines([...CAPTURED.slice(0, 3), DENIED_BY_POLICY('p-1', WRITE_OUTSIDE), ...CAPTURED.slice(10)]) },
+    { mode: 'dontAsk' },
+  )
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await runTurn($)
+  expect(spawns[0]?.env).toMatchObject({ RELAY_POLICY: 'deny' })
+  expect(result.answer).toContain(`codex was denied permission to:\n- run \`${WRITE_OUTSIDE}\``)
+})
