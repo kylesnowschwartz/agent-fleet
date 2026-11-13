@@ -87,6 +87,18 @@ In `/config`, or `pluginConfigs` in `settings.json`:
 
 A `model:` line's value is a name from the file first, then a tier word, then a model id. A combination's `thinking` applies unless the prompt has its own `thinking:` line. A first message with no model line runs the file's default, then the default tier, then the harness's own default. fleet reads the file at session start, so restart Claude Code after editing it. An invalid part (bad JSON, an unknown harness, a bad name, a missing `model`, a `thinking` level the harness does not take, a `default` that names no entry) is skipped, the rest is kept, and fleet logs one line per skipped part at session start.
 
+### Model file check
+
+`/fleet:models` runs `node scripts/models-check.mjs`, shows the differences, and edits the model file only for the changes you choose. The script alone changes no file. For each harness in the model file whose CLI is on PATH, it runs the harness's model list command (`pi --list-models`, `codex debug models`) and reports:
+
+- names whose model is not in the list (a Codex tier word is not checked);
+- other listed models of the same provider and family that no name uses, where the family is the model id with each version number replaced by `#` (`gemini-3.7-flash` and `gemini-3.8-flash` are both `gemini-#-flash`); the check does not say which is newer;
+- names with a `thinking` level on a model the list marks as having no thinking support;
+- providers in the list that no name uses;
+- harnesses it skipped, and why.
+
+It prints JSON, or plain lines with `--text`. `--file <path>` reads another model file. It exits 0 when it ran, differences or not, and 2 for a bad argument or an unreadable or invalid model file.
+
 Claude Code does not know a Codex model's context size and would stop the agent at 200k tokens. While a Claude model is the main one, fleet sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` to 1000000000, unless you set it yourself, and removes its own value when `/model` switches to a non-Claude model.
 
 ## Develop
@@ -100,6 +112,7 @@ pnpm lint        # Biome: format and lint
 pnpm test        # claude plugin test . ; give it a throwaway HOME
 pnpm test:relay  # the relay against a fake ACP agent, and each harness's agent file
 pnpm test:mcp    # the step server
+pnpm test:scripts  # the model file check against recorded list output
 ```
 
 The typings in `.claude-plugin/types/` are ignored by Git; Claude Code's `plugin-authoring` skill writes them for the running build. `claude plugin validate --strict .` does not pass on this checkout: it reports type errors for the dependencies when `node_modules` is absent, and a digest error when it is present.
