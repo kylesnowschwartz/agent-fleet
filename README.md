@@ -29,6 +29,8 @@ Ask in plain language: "Have codex review src/api". Optional lines at the top of
 
 A message to a running agent reaches Codex at its next step; a message starting `interrupt:` stops the current step first. An answer ends with the model Codex reports, or `model not reported`.
 
+The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and check a fleet agent; Claude loads it before starting the first one.
+
 ## Permissions
 
 - **Read-only** (plan mode, or `tools: read`): Codex runs in its read-only sandbox with every MCP server and plugin switched off. It refuses to run in a project that has its own `.codex` folder, since Codex would load that folder's config as trusted.
