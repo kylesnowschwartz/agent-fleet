@@ -37,6 +37,13 @@ export function modelOf(adapter: TierAdapter, asked: string, models: readonly st
   }
 }
 
+// The default tier's newest listed model; none listed leaves the harness's own default.
+export function defaultModel(adapter: TierAdapter, models: readonly string[]): string | undefined {
+  const tiers = adapter.tiers
+  const tier = tiers?.default
+  return tier === undefined ? undefined : models.find((id) => tiers?.belongs(id, tier))
+}
+
 // A harness may list hundreds: the help names the first, and the harness's own command finds the rest.
 const LISTED = 30
 
@@ -106,7 +113,8 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[]): string 
   if (adapter.thinking.length > 0)
     lines.push(`thinking: <level>   passed to ${name} as its thinking level: ${adapter.thinking.join(', ')}.`)
   else lines.push(`thinking:           refused: ${name} takes no thinking level.`)
-  lines.push(`Model precedence: a model line, then ${name}'s own default.`)
+  const tier = adapter.tiers?.default
+  lines.push(`Model precedence: a model line, then ${tier ? `the newest listed ${tier} model, then ` : ''}${name}'s own default.`)
   lines.push('A message to a running agent reaches it at its next step; a message to an idle agent is a follow-up.')
   lines.push('A message starting interrupt: stops the current step and runs at once.')
   lines.push(`A genuine answer ends with — answered by ${name}, <model>. Example:`)
@@ -121,7 +129,7 @@ export function descriptionOf(adapter: HelpAdapter, models: readonly string[]): 
   if (adapter.thinking.length > 0) top.push('`thinking: high`')
   const steer = ' SendMessage steers it mid-run; one starting `interrupt:` stops its current step first.'
   const tiers = adapter.tiers
-    ? ` A model line may give a tier instead, which picks the newest listed model of that tier; tiers are ${tierText(adapter)}.`
+    ? ` A model line may give a tier instead, which picks the newest listed model of that tier; tiers are ${tierText(adapter)}.${adapter.tiers.default ? ` No model line: the newest listed ${adapter.tiers.default} model.` : ''}`
     : ''
   return `${adapter.about} Top lines: ${top.join(' ')}.${tiers} \`fleet-help\` for more.${steer}`
 }

@@ -18,6 +18,7 @@ export type Adapter = {
   // listed model that belongs to it: the catalogue lists the newest first.
   readonly tiers?: {
     readonly about: Readonly<Record<string, string>>
+    readonly default?: string // the tier a first message with no model line runs
     belongs(id: string, tier: string): boolean
   }
   readonly tools: readonly string[] // the only values a tools line may take; the first is read-only

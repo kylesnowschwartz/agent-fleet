@@ -69,6 +69,7 @@ export const codex = {
       sol: 'workhorse, for everyday coding',
       astra: 'frontier, for the hardest work',
     },
+    default: 'sol',
     belongs: (id: string, tier: string) => id.endsWith(`-${tier}`),
   },
   tools: ['read', 'write'], // write: the same as no tools line, which an agent may not think to leave out

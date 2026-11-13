@@ -6,7 +6,7 @@ import { childRun } from './children'
 import { deliver, HANDBACK_TOOL, handbackAsked, respond, textChunks } from './handback'
 import { relayReady } from './install'
 import { cachedModels } from './models'
-import { helpOf, modelOf, promptOf } from './prompt'
+import { defaultModel, helpOf, modelOf, promptOf } from './prompt'
 import { type AgentRecord, recordOf, updateRecord } from './record'
 import { cutOff, type RunResult, run } from './run'
 import { openInbox } from './steer'
@@ -207,13 +207,18 @@ async function begin(
     const bad = `${asked.error}\n\n${helpOf(adapter, await cachedModels($, adapter))}`
     return bad
   }
-  const resolved = asked.model ? modelOf(adapter, asked.model, await cachedModels($, adapter)) : undefined
-  if (resolved && 'error' in resolved) return resolved.error
-
   const held = record.choice
+  // A first message with no model line runs the default tier, never an older model a config pins; a
+  // follow-up keeps its agent's model. None listed leaves the harness's own default.
+  const first = record.session === undefined && held?.model === undefined
+  const models = asked.model || first ? await cachedModels($, adapter) : []
+  const resolved = asked.model ? modelOf(adapter, asked.model, models) : undefined
+  if (resolved && 'error' in resolved) return resolved.error
+  const model = resolved ? resolved.model : first ? defaultModel(adapter, models) : undefined
+
   const merged: Choice = {
     ...held,
-    ...(resolved ? { model: resolved.model } : {}),
+    ...(model ? { model } : {}),
     ...(asked.tools ? { tools: asked.tools } : {}),
     ...(asked.thinking ? { thinking: asked.thinking } : {}),
   }

@@ -6,7 +6,7 @@ import { waitChild, woken } from './children'
 import { respond, textChunks } from './handback'
 import { HARNESSES } from './harnesses'
 import { cachedModels, refreshModels } from './models'
-import { descriptionOf, modelOf, promptOf } from './prompt'
+import { defaultModel, descriptionOf, modelOf, promptOf } from './prompt'
 import { createRecord, recordOf, updateRecord } from './record'
 import { notActivePrompt } from './run'
 import { sendMessage, steer, typed } from './steer'
@@ -97,15 +97,18 @@ async function sizeWindow($: Pick<EngineInterface, 'env'>, main: string): Promis
 }
 
 // What the run will ask for, as turn.ts chooses it; the harness's own default is unknown until it answers.
-// A tier shows as the model it names; one naming none shows as asked, and its run refuses.
+// A tier shows as the model it names; one naming none shows as asked, and its run refuses. No model
+// line shows the default tier's model, as the first message runs it.
 async function choiceOf(
   $: Pick<EngineInterface, 'store'>,
   adapter: Adapter,
   prompt: string,
 ): Promise<{ model?: string; thinking?: string }> {
   const asked = promptOf(unwrapped(prompt), adapter)
-  const resolved = asked.model ? modelOf(adapter, asked.model, await cachedModels($, adapter)) : undefined
-  return { model: resolved && 'model' in resolved ? resolved.model : asked.model, thinking: asked.thinking }
+  const models = await cachedModels($, adapter)
+  if (!asked.model) return { model: defaultModel(adapter, models), thinking: asked.thinking }
+  const resolved = modelOf(adapter, asked.model, models)
+  return { model: 'model' in resolved ? resolved.model : asked.model, thinking: asked.thinking }
 }
 
 // Auto mode asks a local agent to end with a SubagentHandback; the engine's reminder is not in

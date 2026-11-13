@@ -1,6 +1,6 @@
 import { expect, type TestBody, test } from 'claude-code/testing'
 import { codex } from '../hooks/adapters/codex'
-import { descriptionOf, helpOf, modelOf } from '../hooks/prompt'
+import { defaultModel, descriptionOf, helpOf, modelOf } from '../hooks/prompt'
 import { arrange, lines, run, type Spawn, split } from './helpers'
 
 type On = Parameters<TestBody>[1]
@@ -84,4 +84,63 @@ test("the task shows the tier's resolved model", async ($, on) => {
     fork: false,
   })
   expect(shown).toEqual(['d · gpt-6.1-terra | gpt-6.1-terra'])
+})
+
+test('a first message with no model line runs the newest listed model of the default tier', async ($, on) => {
+  const spawns: Spawn[] = []
+  const store = arrange(on, spawns, split(lines))
+  listed(on, LISTED)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  await run($)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6.1-sol')
+  expect(store.record('a1')?.choice?.model).toBe('gpt-6.1-sol')
+})
+
+test('with no listed default-tier model a first message runs with no model, unrefused', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines))
+  listed(on, [])
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  await run($)
+  expect(spawns).toHaveLength(1)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBeUndefined()
+})
+
+test('a follow-up with no model line keeps the stored model', async ($, on) => {
+  const spawns: Spawn[] = []
+  const store = arrange(on, spawns, split(lines))
+  store.seed('a1', { session: 'sid-old', choice: { model: 'gpt-6-sol' } })
+  listed(on, LISTED)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  await run($)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6-sol')
+})
+
+test('an adapter without a default tier has no default model', () => {
+  const tiers = { ...codex.tiers, default: undefined }
+  expect(defaultModel({ name: 'codex', tiers }, LISTED)).toBeUndefined()
+  expect(defaultModel({ name: 'plain' }, LISTED)).toBeUndefined()
+  expect(defaultModel(codex, LISTED)).toBe('gpt-6.1-sol')
+  expect(helpOf({ ...codex, tiers }, LISTED)).toContain("Model precedence: a model line, then codex's own default.")
+  expect(helpOf(codex, LISTED)).toContain("Model precedence: a model line, then the newest listed sol model, then codex's own default.")
+})
+
+test('the task shows the default tier model when no model line is given', async ($, on) => {
+  listed(on, LISTED)
+  const shown: string[] = []
+  on('agent.spawn', (_, e) => {
+    shown.push(`${e.description} | ${e.model}`)
+    return { model: e.model ?? '', agentId: 'a1' }
+  })
+  await $.agent.spawn({
+    tool_use_id: 'toolu_spawn',
+    subagentType: 'fleet:codex',
+    prompt: 'go',
+    description: 'd',
+    provider: { plugin: 'engine', tier: 'core' },
+    parentModel: 'haiku',
+    background: true,
+    fork: false,
+  })
+  expect(shown).toEqual(['d · gpt-6.1-sol | gpt-6.1-sol'])
 })
