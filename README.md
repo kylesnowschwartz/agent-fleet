@@ -61,9 +61,9 @@ pnpm validate    # claude plugin validate --strict . ; run it without node_modul
 
 ## Adding an adapter
 
-A harness can be added only if it speaks the Agent Client Protocol (ACP) through an npm package, because every adapter runs behind `relay/relay.mjs` and is installed from a lockfile. A new adapter creates four files and edits one.
+A harness can be added if it speaks the Agent Client Protocol (ACP), either through an npm adapter package or from its own binary; every adapter runs behind `relay/relay.mjs`. A new adapter creates four files and edits one with an npm package, or creates two and edits one without.
 
-1. **Lock the ACP package.** Create `relay/<name>-acp/package.json` naming the package, and run `npm install --package-lock-only` there to write `package-lock.json`. `relay/codex-acp/` is the example.
+1. **Lock the ACP package (npm case only).** Create `relay/<name>-acp/package.json` naming the package, and run `npm install --package-lock-only` there to write `package-lock.json`. `relay/codex-acp/` is the example.
 2. **Write the adapter.** Create `hooks/adapters/<name>.ts` exporting `const <name> = { ... } as const satisfies Adapter`. `hooks/adapters/codex.ts` is the worked example. The fields of `Adapter` (`hooks/adapter.ts`):
 
    | Field | What it is for |
@@ -76,14 +76,14 @@ A harness can be added only if it speaks the Agent Client Protocol (ACP) through
    | `thinking` | The values a `thinking:` line may take; empty refuses the line |
    | `unsafeReadOnly` | Optional: a project folder whose presence refuses a read-only run |
    | `readOnlyGuard` | Optional: a command run before a read-only run, whose output gives the environment that makes it safe |
-   | `relay.install` | The install folder name, npm package, lockfile paths from step 1, and the entry script |
-   | `start()` | Builds the relay command: call `acpStart()` from `hooks/acp/spec.ts` with an `AcpSpec` that maps permission modes to the agent's modes |
+   | `relay` | `{}` for a binary that speaks ACP; in the npm case, `install` with the folder name, package, lockfile paths from step 1, and entry script |
+   | `start()` | Builds the relay command: call `acpStart()` from `hooks/acp/spec.ts` with an `AcpSpec` that maps permission modes to the agent's modes; `installed` is the entry script in the npm case |
    | `events()` | The line parser: return `relayEvents()` from `hooks/acp/events.ts` |
    | `failure()` | Optional: turns a known exit and stderr into a plain message |
 
 3. **Register it.** Add it to `HARNESSES` in `hooks/harnesses.ts`.
-4. **Test it.** Create `tests/adapters/<name>.test.ts`, modelled on `tests/adapters/codex.test.ts`, which fakes the install, the relay's output lines and the read-only guard. If the install folder names a version, add a check like `relay/test/codex-acp-pin.test.mjs`.
-5. **Prove it.** Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:relay`. Then run the live relay checks against the real agent: `RELAY_STEER=steering relay/checks/check.sh <workdir> <model> <bad-model> -- node <entry>` (`RELAY_STEER=prompt` for an agent without the steering extension).
+4. **Test it.** Create `tests/adapters/<name>.test.ts`, modelled on `tests/adapters/codex.test.ts` (an npm install, the relay's output lines and the read-only guard) or `tests/adapters/no-install.test.ts` (a binary that speaks ACP). If the install folder names a version, add a check like `relay/test/codex-acp-pin.test.mjs`.
+5. **Prove it.** Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:relay`. Then run the live relay checks against the real agent: `RELAY_STEER=steering relay/checks/check.sh <workdir> <model> <bad-model> -- <agent command>` (`RELAY_STEER=prompt` for an agent without the steering extension).
 
 Not covered by these steps: the `codexAcp` setting (`.claude-plugin/plugin.json`, read in `hooks/register.ts`) applies only to Codex, and the shared test helpers in `tests/helpers.ts` fake a Codex agent.
 
