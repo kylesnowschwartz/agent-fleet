@@ -210,27 +210,31 @@ async function begin(
 ): Promise<Job | string> {
   const asked = promptOf(turn.prompt, adapter)
   if (asked.help) {
-    const help = helpOf(adapter, await cachedModels($, adapter))
+    const help = helpOf(adapter, await cachedModels($, adapter), w.named.get(adapter.name))
     return help
   }
   if (asked.error !== undefined) {
-    const bad = `${asked.error}\n\n${helpOf(adapter, await cachedModels($, adapter))}`
+    const bad = `${asked.error}\n\n${helpOf(adapter, await cachedModels($, adapter), w.named.get(adapter.name))}`
     return bad
   }
   const held = record.choice
-  // A first message with no model line runs the default tier, never an older model a config pins; a
-  // follow-up keeps its agent's model. None listed leaves the harness's own default.
+  // A first message with no model line runs the model file's default, else the default tier, never an
+  // older model a config pins; a follow-up keeps its agent's model. None leaves the harness's own default.
   const first = record.session === undefined && held?.model === undefined
-  const models = asked.model || first ? await cachedModels($, adapter) : []
-  const resolved = asked.model ? modelOf(adapter, asked.model, models) : undefined
+  const named = w.named.get(adapter.name)
+  const wanted = asked.model ?? (first ? named?.default : undefined)
+  const models = wanted || first ? await cachedModels($, adapter) : []
+  const resolved = wanted ? modelOf(adapter, wanted, models, named) : undefined
   if (resolved && 'error' in resolved) return resolved.error
   const model = resolved ? resolved.model : first ? defaultModel(adapter, models) : undefined
+  // The prompt's own thinking line wins over a named combination's.
+  const thinking = asked.thinking ?? resolved?.thinking
 
   const merged: Choice = {
     ...held,
     ...(model ? { model } : {}),
     ...(asked.tools ? { tools: asked.tools } : {}),
-    ...(asked.thinking ? { thinking: asked.thinking } : {}),
+    ...(thinking ? { thinking } : {}),
   }
   const changed = merged.model !== held?.model || merged.tools !== held?.tools || merged.thinking !== held?.thinking
   if (changed) await updateRecord(w, $, agentId, { choice: merged })

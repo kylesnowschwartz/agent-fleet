@@ -5,6 +5,7 @@ import type { Adapter } from './adapter'
 import { waitChild, woken } from './children'
 import { respond, textChunks } from './handback'
 import { HARNESSES } from './harnesses'
+import { type NamedModels, readModelFile } from './model-file'
 import { cachedModels, refreshModels } from './models'
 import { defaultModel, descriptionOf, modelOf, promptOf } from './prompt'
 import { createRecord, recordOf, updateRecord } from './record'
@@ -103,12 +104,16 @@ async function choiceOf(
   $: Pick<EngineInterface, 'store'>,
   adapter: Adapter,
   prompt: string,
+  named: NamedModels | undefined,
 ): Promise<{ model?: string; thinking?: string }> {
   const asked = promptOf(unwrapped(prompt), adapter)
   const models = await cachedModels($, adapter)
-  if (!asked.model) return { model: defaultModel(adapter, models), thinking: asked.thinking }
-  const resolved = modelOf(adapter, asked.model, models)
-  return { model: 'model' in resolved ? resolved.model : asked.model, thinking: asked.thinking }
+  const wanted = asked.model ?? named?.default
+  if (!wanted) return { model: defaultModel(adapter, models), thinking: asked.thinking }
+  const resolved = modelOf(adapter, wanted, models, named)
+  return 'model' in resolved
+    ? { model: resolved.model, thinking: asked.thinking ?? resolved.thinking }
+    : { model: wanted, thinking: asked.thinking }
 }
 
 // Auto mode asks a local agent to end with a SubagentHandback; the engine's reminder is not in
@@ -133,6 +138,7 @@ export const register: Register = (on, options) => {
     // The codexAcp setting: codex-acp's newest, rather than the version fleet pins.
     latest: new Set(options.codexAcp === 'latest' ? ['codex'] : []),
     ...(profileValid ? { autoProfile: profile } : {}),
+    named: new Map(),
     timeoutMinutes: typeof asked === 'number' && Number.isFinite(asked) && asked > 0 ? asked : 30,
     turns: new Map(),
     seeds: new Map(),
@@ -168,6 +174,10 @@ export const register: Register = (on, options) => {
       $.ui.log(
         'fleet ignored the codexAutoProfile setting: a Codex profile name has only letters, digits, _, -, . and :. Codex agents in auto mode ask you in a dialog.',
       )
+    // Read once: a change to the model file takes a restart.
+    const file = await readModelFile($, world.adapters)
+    world.named = file.named
+    for (const line of file.skipped) $.ui.log(line)
     // Best effort: a hook that throws is skipped whole, and the agents below must still register.
     await $.session
       .model()
@@ -182,7 +192,7 @@ export const register: Register = (on, options) => {
       void refreshModels($, adapter).catch(() => undefined)
       await $.agent.register({
         name: adapter.name,
-        description: descriptionOf(adapter, models),
+        description: descriptionOf(adapter, models, world.named.get(adapter.name)),
         prompt: notActivePrompt(adapter.name),
         // Agent: a harness's own subagents show as agents nested under this one (hooks/acp/children.ts).
         tools: [world.tool, 'Agent'],
@@ -251,7 +261,7 @@ export const register: Register = (on, options) => {
     // No request reaches Claude: the agent's model is the harness's, which Claude Code stamps on every
     // response fleet makes up. Claude Code takes gateway model ids. The task shows what was asked for.
     // A resume keeps what its agent started with; a workflow agent's description is the script's.
-    const choice = adapter && !e.resume ? await choiceOf($, adapter, e.prompt) : undefined
+    const choice = adapter && !e.resume ? await choiceOf($, adapter, e.prompt, world.named.get(adapter.name)) : undefined
     const shown = choice && !e.workflow ? [choice.model, choice.thinking].filter(Boolean).join(' · ') : ''
     const started = await next(
       adapter && choice

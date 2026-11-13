@@ -24,13 +24,14 @@ Ask in plain language: "Have codex review src/api". Optional lines at the top of
 
 | Line | Effect |
 | --- | --- |
+| `model: <name>` | A model and thinking level named in the model file (see Settings) |
 | `model: <model>` | The Codex model |
-| `model: <tier>` | The newest model of that tier that Codex lists: `luna` (fast), `terra` (balanced), `sol` (workhorse) or `astra` (frontier); a tier with no listed model is refused. With no model line, the first message runs the newest listed `sol` model, then Codex's own default when none is listed; follow-ups keep the agent's model |
+| `model: <tier>` | The newest model of that tier that Codex lists: `luna` (fast), `terra` (balanced), `sol` (workhorse) or `astra` (frontier); a tier with no listed model is refused. With no model line, the first message runs the model file's default, else the newest listed `sol` model, then Codex's own default when none is listed; follow-ups keep the agent's model |
 | `tools: read` | Read-only, whatever the permission mode |
 | `thinking: <level>` | Reasoning effort, `minimal` to `persistent`; an unknown level is refused |
 | `fleet-help` | Lists the options instead of running Codex |
 
-For pi, a model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`; pi has no tiers, and with no model line pi runs its own default. `thinking:` takes `off` to `max`.
+For pi, a model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`; pi has no tiers, and with no model line pi runs the model file's default, else its own default. `thinking:` takes `off` to `max`.
 
 A message to a running agent reaches Codex or pi at its next step; a message starting `interrupt:` stops the current step first. An answer ends with the model the harness reports, or `model not reported`.
 
@@ -57,6 +58,34 @@ In `/config`, or `pluginConfigs` in `settings.json`:
 - `timeoutMinutes` (default 30): a longer run is stopped; its partial output is kept.
 - `codexAutoProfile` (default `default`): the permission profile a Codex agent runs with when it starts while Claude Code is in auto mode. `default` is the default profile of your Codex config; a name picks another profile from that config; `off` keeps the dialog. A name with characters other than letters, digits, `_`, `-`, `.` and `:` is ignored, and fleet says so in its log at session start.
 - `codexAcp` (default `pinned`): `pinned` installs the locked codex-acp, hash-checked, with no install scripts. `latest` installs the newest codex-acp from npm once per Claude Code session.
+
+### Model file
+
+`~/.claude/agent-fleet/models.json` is optional. It names model combinations for each harness, picked with a `model: <name>` line.
+
+| Field | What it is |
+| --- | --- |
+| `<harness>` | A top-level key: `codex` or `pi` |
+| `<harness>.models.<name>` | One combination; a name has only letters, digits, `_`, `-` and `.` |
+| `model` | Required: a model id, or for Codex a tier word, read as a `model:` line reads it |
+| `thinking` | Optional: one of the harness's `thinking:` levels |
+| `about` | Optional: what the combination is for, shown in the agent description; without it the description shows `model` |
+| `<harness>.default` | Optional: the name a first message with no model line runs |
+
+```json
+{
+  "pi": {
+    "default": "fast",
+    "models": {
+      "fast": { "model": "google/gemini-2.5-flash", "thinking": "low", "about": "quick lookups and easy edits" },
+      "deep": { "model": "google/gemini-2.5-pro", "thinking": "high" }
+    }
+  },
+  "codex": { "models": { "review": { "model": "astra", "thinking": "high" } } }
+}
+```
+
+A `model:` line's value is a name from the file first, then a tier word, then a model id. A combination's `thinking` applies unless the prompt has its own `thinking:` line. A first message with no model line runs the file's default, then the default tier, then the harness's own default. fleet reads the file at session start, so restart Claude Code after editing it. An invalid part (bad JSON, an unknown harness, a bad name, a missing `model`, a `thinking` level the harness does not take, a `default` that names no entry) is skipped, the rest is kept, and fleet logs one line per skipped part at session start.
 
 Claude Code does not know a Codex model's context size and would stop the agent at 200k tokens. While a Claude model is the main one, fleet sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` to 1000000000, unless you set it yourself, and removes its own value when `/model` switches to a non-Claude model.
 

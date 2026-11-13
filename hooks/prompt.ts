@@ -1,4 +1,5 @@
 import type { HelpAdapter, PromptAdapter, TierAdapter } from './adapter'
+import type { NamedModels } from './model-file'
 
 // A model never starts with '-': passed as its own argument, it would read as a flag.
 const VALUE = { model: /^[A-Za-z0-9_.:/*~@+][A-Za-z0-9_.:/*~@+-]*$/, tools: /^[A-Za-z0-9_*+,:.-]+$/, thinking: /^\S+$/ }
@@ -24,9 +25,22 @@ const tierText = (adapter: TierAdapter) =>
     .map(([tier, about]) => `${tier} (${about})`)
     .join(', ')
 
-// A tier word names the first listed model of that tier, the newest by the harness's own order; any
-// other value is a model id, passed on as asked.
-export function modelOf(adapter: TierAdapter, asked: string, models: readonly string[]): { model: string } | { error: string } {
+// A name from the model file gives its model, resolved as below, and its thinking level. A tier word
+// names the first listed model of that tier, the newest by the harness's own order; any other value is
+// a model id, passed on as asked.
+export function modelOf(
+  adapter: TierAdapter,
+  asked: string,
+  models: readonly string[],
+  named?: NamedModels,
+): { model: string; thinking?: string } | { error: string } {
+  const entry = named && Object.hasOwn(named.models, asked) ? named.models[asked] : undefined
+  if (entry === undefined) return tierModel(adapter, asked, models)
+  const resolved = tierModel(adapter, entry.model, models)
+  return 'error' in resolved || entry.thinking === undefined ? resolved : { ...resolved, thinking: entry.thinking }
+}
+
+function tierModel(adapter: TierAdapter, asked: string, models: readonly string[]): { model: string } | { error: string } {
   const tiers = adapter.tiers
   if (tiers === undefined || !tierWords(adapter).includes(asked)) return { model: asked }
   const found = models.find((id) => tiers.belongs(id, asked))
@@ -99,7 +113,14 @@ export function promptOf(text: string, adapter: PromptAdapter): PromptSpec {
 }
 
 // models: the harness's own list, best or default first; empty until fleet has read it once.
-export function helpOf(adapter: HelpAdapter, models: readonly string[]): string {
+// The model file's names, each with what it is for, or its model when the file says nothing.
+const namedText = (named: NamedModels) =>
+  Object.entries(named.models)
+    .map(([name, entry]) => `${name} (${entry.about ?? entry.model})`)
+    .join(', ')
+const hasNames = (named: NamedModels | undefined): named is NamedModels => named !== undefined && Object.keys(named.models).length > 0
+
+export function helpOf(adapter: HelpAdapter, models: readonly string[], named?: NamedModels): string {
   const name = adapter.name
   const shown = models.slice(0, LISTED)
   const more = models.length > shown.length ? ` and ${models.length - shown.length} more` : ''
@@ -108,13 +129,19 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[]): string 
     `${name} prompt lines: put them at the top of the prompt, one per line, before the task. Each holds for this agent's later messages until a new line replaces it.`,
     `model: <pattern>    passed to ${adapter.bin} as its model.${offered}`,
   ]
+  if (hasNames(named))
+    lines.push(`model: <name>       a model and thinking level from ~/.claude/agent-fleet/models.json: ${namedText(named)}.`)
   if (adapter.tiers) lines.push(`model: <tier>       the newest listed model of that tier: ${tierText(adapter)}.`)
   lines.push(`tools: read|write   read: ${name} runs read-only and cannot edit files. write, or no tools line: it can.`)
   if (adapter.thinking.length > 0)
     lines.push(`thinking: <level>   passed to ${name} as its thinking level: ${adapter.thinking.join(', ')}.`)
   else lines.push(`thinking:           refused: ${name} takes no thinking level.`)
   const tier = adapter.tiers?.default
-  lines.push(`Model precedence: a model line, then ${tier ? `the newest listed ${tier} model, then ` : ''}${name}'s own default.`)
+  const fileDefault = named?.default ? `the model file's default, ${named.default}, then ` : ''
+  lines.push(
+    `Model precedence: a model line, then ${fileDefault}${tier ? `the newest listed ${tier} model, then ` : ''}${name}'s own default.`,
+  )
+  if (hasNames(named)) lines.push("A model line's name from the model file wins over a tier word, which wins over a model id.")
   lines.push('A message to a running agent reaches it at its next step; a message to an idle agent is a follow-up.')
   lines.push('A message starting interrupt: stops the current step and runs at once.')
   lines.push(`A genuine answer ends with — answered by ${name}, <model>. Example:`)
@@ -127,17 +154,20 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[]): string 
 // The plugin's skill on briefing and checking a fleet agent: skills/delegate/SKILL.md.
 export const DELEGATE_SKILL = 'fleet:delegate'
 
-export function descriptionOf(adapter: HelpAdapter, models: readonly string[]): string {
+export function descriptionOf(adapter: HelpAdapter, models: readonly string[], named?: NamedModels): string {
   const top = models[0] ? [`\`model: ${models[0]}\``, '`tools: read`'] : ['`tools: read`']
   if (adapter.thinking.length > 0) top.push('`thinking: high`')
   const steer = ' SendMessage steers it mid-run; one starting `interrupt:` stops its current step first.'
   const tiers = adapter.tiers
-    ? ` A model line may give a tier instead, which picks the newest listed model of that tier; tiers are ${tierText(adapter)}.${adapter.tiers.default ? ` No model line: the newest listed ${adapter.tiers.default} model.` : ''}`
+    ? ` A model line may give a tier instead, which picks the newest listed model of that tier; tiers are ${tierText(adapter)}.${adapter.tiers.default && !named?.default ? ` No model line: the newest listed ${adapter.tiers.default} model.` : ''}`
+    : ''
+  const names = hasNames(named)
+    ? ` Named models from the model file: ${namedText(named)}.${named.default ? ` No model line: ${named.default}.` : ''}`
     : ''
   const when =
     ' Use it for work that benefits from a different model family, or to run coding slices in parallel without spending your own model.'
   const skill = ` Load the \`${DELEGATE_SKILL}\` skill before starting the first fleet agent in a session.`
-  return `${adapter.about}${when}${skill} Top lines: ${top.join(' ')}.${tiers} \`fleet-help\` for more.${steer}`
+  return `${adapter.about}${when}${skill} Top lines: ${top.join(' ')}.${names}${tiers} \`fleet-help\` for more.${steer}`
 }
 
 // The offered models closest to one a harness refused, by shared name parts (deepseek, v4, free).

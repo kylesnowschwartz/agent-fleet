@@ -24,12 +24,13 @@ The worker starts with no context. Every brief names:
 Option lines go at the very top of the prompt, one per line, before the task:
 
 ```
-model: <tier or model id>
+model: <name, tier or model id>
 tools: read
 thinking: <level>
 ```
 
 - `model:` with a tier picks the newest listed model of that tier. With no model line, the agent runs the default tier. The agent type's description lists the tiers.
+- `model:` with a name from the person's model file picks that model and thinking level; the description lists the names, and a file default replaces the default tier.
 - `tools: read` makes the run read-only, for review or investigation.
 - `thinking:` sets the reasoning effort.
 

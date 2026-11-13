@@ -1,0 +1,183 @@
+import { expect, type TestBody, test } from 'claude-code/testing'
+import type { Adapter } from '../hooks/adapter'
+import { codex } from '../hooks/adapters/codex'
+import { pi } from '../hooks/adapters/pi'
+import { MODEL_FILE, type NamedModels, parseModelFile } from '../hooks/model-file'
+import { descriptionOf, helpOf, modelOf } from '../hooks/prompt'
+import { arrange, lines, run, type Spawn, split } from './helpers'
+
+type On = Parameters<TestBody>[1]
+
+const ADAPTERS = new Map<string, Pick<Adapter, 'name' | 'thinking'>>([
+  ['codex', codex],
+  ['pi', pi],
+])
+const LISTED = ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-luna']
+const FILE = {
+  pi: {
+    default: 'fast',
+    models: {
+      fast: { model: 'google/gemini-2.5-flash', thinking: 'low', about: 'quick lookups and easy edits' },
+      deep: { model: 'google/gemini-2.5-pro', thinking: 'high' },
+    },
+  },
+  codex: { models: { review: { model: 'astra', thinking: 'high' }, sol: { model: 'gpt-6-luna' } } },
+}
+const PI: NamedModels = FILE.pi
+const CODEX: NamedModels = FILE.codex
+
+test('a valid model file gives each harness its names and default, and skips nothing', () => {
+  const { named, skipped } = parseModelFile(JSON.stringify(FILE), ADAPTERS)
+  expect(skipped).toEqual([])
+  expect(named.get('pi')).toEqual(PI)
+  expect(named.get('codex')).toEqual(CODEX)
+})
+
+test('each invalid part is skipped with one line, and the valid parts are kept', () => {
+  const file = {
+    gemini: { models: {} },
+    codex: 'astra',
+    pi: {
+      default: 'nowhere',
+      models: {
+        'bad name': { model: 'google/gemini-2.5-flash' },
+        nomodel: { thinking: 'low' },
+        flag: { model: '--help' },
+        loud: { model: 'google/gemini-2.5-flash', thinking: 'ultra' },
+        odd: { model: 'google/gemini-2.5-flash', about: 3 },
+        fast: { model: 'google/gemini-2.5-flash' },
+      },
+    },
+  }
+  const { named, skipped } = parseModelFile(JSON.stringify(file), ADAPTERS)
+  expect(named.get('pi')).toEqual({ models: { fast: { model: 'google/gemini-2.5-flash' } } })
+  expect(named.has('codex')).toBe(false)
+  expect(named.has('gemini')).toBe(false)
+  expect(skipped).toEqual([
+    `fleet skipped "gemini": fleet has no harness of that name in ~/${MODEL_FILE}.`,
+    `fleet skipped "codex": it has no "models" object in ~/${MODEL_FILE}.`,
+    `fleet skipped pi model "bad name": a name has only letters, digits, _, - and . in ~/${MODEL_FILE}.`,
+    `fleet skipped pi model "nomodel": it has no valid "model" in ~/${MODEL_FILE}.`,
+    `fleet skipped pi model "flag": it has no valid "model" in ~/${MODEL_FILE}.`,
+    `fleet skipped pi model "loud": "thinking" must be one of off, minimal, low, medium, high, xhigh, max in ~/${MODEL_FILE}.`,
+    `fleet skipped pi model "odd": "about" must be text in ~/${MODEL_FILE}.`,
+    `fleet skipped the pi "default": it names no entry of its "models" in ~/${MODEL_FILE}.`,
+  ])
+})
+
+test('a file that is not JSON, or not an object, is skipped whole', () => {
+  expect(parseModelFile('{ pi: ', ADAPTERS)).toEqual({
+    named: new Map(),
+    skipped: [`fleet skipped the whole file: it is not valid JSON in ~/${MODEL_FILE}.`],
+  })
+  expect(parseModelFile('[]', ADAPTERS).skipped).toEqual([`fleet skipped the whole file: it is not a JSON object in ~/${MODEL_FILE}.`])
+})
+
+test('a name sets the model and thinking level; a file name beats a tier word; a tier resolves inside it', () => {
+  expect(modelOf(pi, 'deep', [], PI)).toEqual({ model: 'google/gemini-2.5-pro', thinking: 'high' })
+  expect(modelOf(codex, 'review', LISTED, CODEX)).toEqual({ model: 'gpt-6-astra', thinking: 'high' })
+  expect(modelOf(codex, 'sol', LISTED, CODEX)).toEqual({ model: 'gpt-6-luna' })
+  expect(modelOf(codex, 'sol', LISTED)).toEqual({ model: 'gpt-6.1-sol' })
+  expect(modelOf(pi, 'google/other', [], PI)).toEqual({ model: 'google/other' })
+})
+
+test('the description and help list the names, with what each is for or its model, and the default', () => {
+  const description = descriptionOf(pi, [], PI)
+  expect(description).toContain(
+    'Named models from the model file: fast (quick lookups and easy edits), deep (google/gemini-2.5-pro). No model line: fast.',
+  )
+  const help = helpOf(pi, [], PI)
+  expect(help).toContain('model: <name>')
+  expect(help).toContain('fast (quick lookups and easy edits), deep (google/gemini-2.5-pro)')
+  expect(help).toContain("Model precedence: a model line, then the model file's default, fast, then pi's own default.")
+  expect(descriptionOf(pi, [])).not.toContain('Named models')
+})
+
+// The model file as session start reads it, from the test HOME.
+async function withFile($: Parameters<TestBody>[0], on: On, file: unknown, logged: string[] = []) {
+  on('fs.read', (_, e, next) => (e.path === `/home/u/${MODEL_FILE}` ? { value: JSON.stringify(file) } : next(e)))
+  on('ui.log', (_, e) => {
+    logged.push(e.text)
+    return { value: undefined }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.model', () => ({ value: 'claude-haiku-5-5' }))
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+}
+
+const listed = (on: On) => on('store.get', { key: 'models.codex' }, () => ({ value: LISTED }))
+
+test("a named combination sets the run's model and thinking level", async ($, on) => {
+  const spawns: Spawn[] = []
+  const store = arrange(on, spawns, split(lines))
+  listed(on)
+  await withFile($, on, FILE)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: review\ngo' })
+  await run($)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6-astra')
+  expect(JSON.parse(spawns[0]?.env?.RELAY_CONFIG ?? '{}')).toEqual({ reasoning_effort: 'high' })
+  expect(store.record('a1')?.choice).toEqual({ model: 'gpt-6-astra', thinking: 'high' })
+})
+
+test("a prompt's own thinking line wins over the combination's", async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines))
+  listed(on)
+  await withFile($, on, FILE)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: review\nthinking: low\ngo' })
+  await run($)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6-astra')
+  expect(JSON.parse(spawns[0]?.env?.RELAY_CONFIG ?? '{}')).toEqual({ reasoning_effort: 'low' })
+})
+
+test('a file name beats a tier word on a model line', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines))
+  listed(on)
+  await withFile($, on, FILE)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: sol\ngo' })
+  await run($)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6-luna')
+})
+
+test("the file's default beats the tier default on a first message with no model line", async ($, on) => {
+  const spawns: Spawn[] = []
+  const logged: string[] = []
+  arrange(on, spawns, split(lines))
+  listed(on)
+  await withFile($, on, { codex: { default: 'review', models: FILE.codex.models } }, logged)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  await run($)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6-astra')
+  expect(logged.filter((line) => line.includes('fleet skipped'))).toEqual([])
+})
+
+test('a missing model file changes nothing and logs nothing', async ($, on) => {
+  const spawns: Spawn[] = []
+  const logged: string[] = []
+  arrange(on, spawns, split(lines))
+  listed(on)
+  on('fs.read', () => {
+    throw new Error('ENOENT')
+  })
+  on('ui.log', (_, e) => {
+    logged.push(e.text)
+    return { value: undefined }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.model', () => ({ value: 'claude-haiku-5-5' }))
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  await run($)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6.1-sol')
+  expect(logged.filter((line) => line.includes('fleet skipped'))).toEqual([])
+})
+
+test('a skipped part is logged once at session start', async ($, on) => {
+  const logged: string[] = []
+  arrange(on, [], split(lines))
+  await withFile($, on, { gemini: { models: {} } }, logged)
+  expect(logged.filter((line) => line.includes('fleet skipped'))).toEqual([
+    `fleet skipped "gemini": fleet has no harness of that name in ~/${MODEL_FILE}.`,
+  ])
+})

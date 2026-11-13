@@ -176,6 +176,7 @@ export function testWorld(given: Partial<World> = {}): World {
     adapters: new Map(),
     latest: new Set(),
     timeoutMinutes: 30,
+    named: new Map(),
     turns: new Map(),
     seeds: new Map(),
     records: new Map(),
