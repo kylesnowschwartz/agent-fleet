@@ -10367,17 +10367,20 @@ var stream = ndJsonStream2(
 var result = await client({ name: "fleet" }).onRequest(methods.client.session.requestPermission, (ctx) => {
   const { toolCall, options } = ctx.params;
   if (policy === "allow") return choose(options, "allow_once");
-  if (policy === "deny" || !process.env.RELAY_INBOX) return choose(options, "reject_once");
   const id = `${RUN}-${++asks}`;
   const raw = toolCall.rawInput;
-  out({
-    relay: "ask",
+  const request = {
     id,
     title: toolCall.title ?? "",
     kind: toolCall.kind ?? "other",
     ...typeof raw?.command === "string" ? { command: raw.command } : Array.isArray(raw?.command) ? { command: raw.command.join(" ") } : {},
     options: options.map((o) => ({ optionId: o.optionId, name: o.name, kind: o.kind }))
-  });
+  };
+  if (policy === "deny" || !process.env.RELAY_INBOX) {
+    out({ relay: "denied", ...request });
+    return choose(options, "reject_once");
+  }
+  out({ relay: "ask", ...request });
   return new Promise(
     (resolve) => asked.set(
       id,

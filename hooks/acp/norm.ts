@@ -24,6 +24,7 @@ export type Norm =
   | { readonly k: 'notice'; readonly t: string } // said after the answer, as part of it
   | { readonly k: 'interrupted' } // the harness took an interrupt itself: nothing for the core to rerun
   | { readonly k: 'ask'; readonly ask: Ask } // a permission question for the person; the core writes the answer to the inbox
+  | { readonly k: 'denied'; readonly ask: Ask } // a permission request the relay's policy denied without asking
   // A subagent the harness started (ACP's subagent_update), announced or updated: parent is the session that
   // owns it, state its current work (idle: done for now), failure why its work ended, when it failed.
   | {

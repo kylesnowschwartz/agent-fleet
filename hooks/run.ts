@@ -8,7 +8,7 @@ import { stepOf } from './progress'
 import { nearestModels } from './prompt'
 import { finish, type Totals } from './report'
 import type { Inbox } from './steer'
-import { answerAsk, closeInbox, undeliveredSteers } from './steer'
+import { answerAsk, closeInbox, requestOf, undeliveredSteers } from './steer'
 import type { World } from './world'
 import { StepWriter } from './writer'
 
@@ -51,6 +51,8 @@ type RunState = {
   readonly compacting: Set<string>
   compacted: boolean // a /compact prompt that compacted and said nothing has the compaction as its answer
   readonly asks: Ask[]
+  readonly unanswered: Map<string, string> // asked and not yet answered, by ask id: a run that ends first was denied them
+  readonly denied: string[]
   readonly open: Set<string> // calls announced and not yet reported done
   readonly last: Totals // the last model call's usage: Claude Code reads input + cache as the agent's context
   plan: string
@@ -100,6 +102,10 @@ function take(s: RunState, c: Context, event: Norm): (TurnStepChunk | Mark)[] {
       return closeOpen(s, 'interrupted')
     case 'ask':
       s.asks.push(event.ask)
+      s.unanswered.set(event.ask.id, requestOf(event.ask))
+      return []
+    case 'denied':
+      s.denied.push(requestOf(event.ask))
       return []
     case 'notice':
       s.notices.push(event.t)
@@ -177,6 +183,8 @@ export async function* run(
     compacting: new Set(),
     compacted: false,
     asks: [],
+    unanswered: new Map(),
+    denied: [],
     open: new Set(),
     last: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
     plan: '',
@@ -223,7 +231,13 @@ export async function* run(
       buffer = lines.pop() ?? ''
       for (const line of lines) yield* takeLine(line)
       // Asked without waiting: Esc, the time limit and an interrupt still reach the harness meanwhile.
-      while (s.asks.length > 0) void answerAsk($, w.inboxes, agentId, inbox, s.asks.shift() as Ask, adapter.name)
+      while (s.asks.length > 0) {
+        const ask = s.asks.shift() as Ask
+        void answerAsk($, w.inboxes, agentId, inbox, ask, adapter.name, (allowed) => {
+          s.unanswered.delete(ask.id)
+          if (!allowed) s.denied.push(requestOf(ask))
+        })
+      }
       if (s.touched) {
         s.touched = false
         const activity = w.activity.get(agentId)
@@ -320,6 +334,7 @@ export async function* run(
     failure,
     steered: s.steered,
     inbox,
+    denied: [...s.denied, ...s.unanswered.values()],
     total: s.last,
     writer: s.writer,
   })

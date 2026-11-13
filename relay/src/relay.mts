@@ -12,8 +12,8 @@
 //   RELAY_MODEL       the agent's `model` config option
 //   RELAY_AGENT_MODE  the agent's own mode (session/set_mode), such as codex's workspace-write
 //   RELAY_CONFIG      a JSON object of other config options to set, such as {"reasoning_effort": "high"}
-//   RELAY_POLICY      how permission requests are answered: allow, deny (the default) or ask (every request
-//                     goes to the plugin)
+//   RELAY_POLICY      how permission requests are answered: allow, deny (the default; each denial is printed
+//                     as a denied line) or ask (every request goes to the plugin)
 // Prints each ACP session update as received, and {"relay": ...} lines for its own events.
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
@@ -174,12 +174,9 @@ const result = await acp
   .onRequest(acp.methods.client.session.requestPermission, (ctx) => {
     const { toolCall, options } = ctx.params
     if (policy === 'allow') return choose(options, 'allow_once')
-    // With no inbox no answer can come back: deny rather than wait forever.
-    if (policy === 'deny' || !process.env.RELAY_INBOX) return choose(options, 'reject_once')
     const id = `${RUN}-${++asks}`
     const raw = toolCall.rawInput as { command?: unknown } | undefined
-    out({
-      relay: 'ask',
+    const request = {
       id,
       title: toolCall.title ?? '',
       kind: toolCall.kind ?? 'other',
@@ -189,7 +186,13 @@ const result = await acp
           ? { command: raw.command.join(' ') }
           : {}),
       options: options.map((o) => ({ optionId: o.optionId, name: o.name, kind: o.kind })),
-    })
+    }
+    // With no inbox no answer can come back: deny rather than wait forever, and say so.
+    if (policy === 'deny' || !process.env.RELAY_INBOX) {
+      out({ relay: 'denied', ...request })
+      return choose(options, 'reject_once')
+    }
+    out({ relay: 'ask', ...request })
     return new Promise<acp.RequestPermissionResponse>((resolve) =>
       asked.set(id, (optionId) =>
         resolve(optionId ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } }),

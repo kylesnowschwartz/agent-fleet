@@ -109,8 +109,14 @@ const VERB: Record<string, string> = { execute: 'run', edit: 'edit', delete: 'de
 // zero-width characters dropped, so what the dialog shows cannot be disguised.
 const shown = (text: string) => unhidden(text.replace(/\r?\n/g, ' ⏎ ')).trim()
 
+// What a permission request would do, as the dialog and the answer name it: run `ls`, edit a.ts.
+export function requestOf(ask: Ask): string {
+  const what = shown(ask.command ?? ask.title) || 'a tool'
+  return `${VERB[ask.kind] ?? 'use'} ${ask.command ? `\`${what}\`` : what}`
+}
+
 // A harness waiting on the person's permission: notify them, ask in Claude Code's own dialog with the
-// harness's own option names, and write the chosen option to the inbox. A dismissed dialog, a -p run
+// harness's own option names, and write the chosen option to the inbox. answered hears whether it was allowed. A dismissed dialog, a -p run
 // (no one to ask), free text or an AFK auto-resolve is a deny. An answer that arrives after its run
 // ended writes nothing: that inbox is no longer the live one.
 export async function answerAsk(
@@ -120,6 +126,7 @@ export async function answerAsk(
   inbox: Inbox | undefined,
   ask: Ask,
   name: string,
+  answered: (allowed: boolean) => void,
 ): Promise<void> {
   if (inbox === undefined) return
   // Only this once: an "always" option can amend the harness's own rules, which outlive fleet's run.
@@ -131,12 +138,12 @@ export async function answerAsk(
     if (!choices.has(label)) choices.set(label, option.optionId)
   }
   if (choices.size < 2) choices.set('Deny', deny?.optionId ?? null)
-  const what = shown(ask.command ?? ask.title) || 'a tool'
-  const question = `${name} wants to ${VERB[ask.kind] ?? 'use'} ${ask.command ? `\`${what}\`` : what}. Allow it?`
+  const question = `${name} wants to ${requestOf(ask)}. Allow it?`
   void $.ui.notify(`${name} needs your answer`).catch(() => {})
   const picked = await $.ui.ask(question, [...choices.keys()]).catch(() => undefined)
   const optionId = picked !== undefined && choices.has(picked) ? (choices.get(picked) ?? null) : (deny?.optionId ?? null)
   if (inboxes.get(agentId) !== inbox) return
+  answered(allow.some((o) => o.optionId === optionId))
   inbox.lines = [...inbox.lines, JSON.stringify({ answer: ask.id, optionId })]
   await $.fs.write(inbox.path, inbox.lines.map((line) => `${line}\n`).join('')).catch(() => {})
 }

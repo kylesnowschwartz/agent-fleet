@@ -261,6 +261,10 @@ export function relayEvents(): (line: string) => Norm[] {
         const asked = ask(e)
         return asked ? [{ k: 'ask', ask: asked }] : []
       }
+      case 'denied': {
+        const denied = ask(e)
+        return denied ? [{ k: 'denied', ask: denied }] : []
+      }
       case 'error':
         return [{ k: 'error', message: typeof e.message === 'string' ? e.message : 'the relay failed' }]
       case 'prompt_done': {

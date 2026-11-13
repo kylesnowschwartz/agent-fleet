@@ -17,6 +17,7 @@ export function finish(args: {
   readonly failure: string
   readonly steered: number
   readonly inbox: Inbox | undefined
+  readonly denied: readonly string[] // the permission requests refused during the run, as requestOf names them
   readonly total: Totals
   readonly writer: StepWriter // the run's: an answer said before its last step-ending chunk is said again
 }): Finished {
@@ -45,6 +46,12 @@ export function finish(args: {
     const partial = report.trim()
     report = partial ? `${partial}\n\n${undelivered}` : undelivered
     say(`\n\n${undelivered}`)
+  }
+  if (args.denied.length > 0) {
+    const refused = `${name} was denied permission to:\n${args.denied.map((request) => `- ${request}`).join('\n')}`
+    const partial = report.trim()
+    report = partial ? `${partial}\n\n${refused}` : refused
+    say(`\n\n${refused}`)
   }
   const named = args.failure ? '' : args.answeredBy
   const usage: TurnUsage | null = named
