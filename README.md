@@ -71,6 +71,7 @@ How the parts fit:
 - `relay/codex-acp/` is the lockfile codex-acp installs from; `hooks/install.ts` runs the install.
 - `hooks/acp/` is the generic ACP client; `pnpm lint` fails if it imports anything outside its folder.
 - `hooks/record.ts` keeps one record per agent in Claude Code's store, so an agent continued in a new process keeps its session, mode and last answer.
+- `~/.claude/agent-fleet/sessions/<agentId>.json` links a fleet agent to its harness session, with `agentId`, `harness`, `session`, `cwd`, optional resolved `model`, and UTC `updatedAt` fields.
 - Codex's tool calls reach Claude Code as calls to the MCP tool `step` (`mcp/step.mts`), which runs nothing: fleet answers each with what Codex reported.
 - `relay/checks/` holds live checks to run by hand against a real ACP agent.
 

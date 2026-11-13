@@ -770,3 +770,49 @@ test('a refusal for an agent fleet has no record of says why it runs read-only, 
   expect(result.answer).toContain('fleet has no record of the permission mode this agent was spawned with')
   expect(result.answer).not.toContain('plan mode')
 })
+
+test('a reported session writes its link and a nested session writes none', async ($, on) => {
+  const clock = mock.clock(on)
+  const writes: { path: string; text: string }[] = []
+  arrange(
+    on,
+    [],
+    split(
+      relayLines([
+        ...OPEN,
+        { sessionId: SID, update: { sessionUpdate: 'subagent_update', sessionId: 'inner', title: 'inner', capabilities: {} } },
+        say('m1', 'all done'),
+        ...done(),
+      ]),
+    ),
+    0,
+    [],
+    writes,
+  )
+  on('session.cwd', () => ({ value: '/work' }))
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: gpt-6.1-sol\ngo' })
+  await runTurn($)
+  await clock.settle()
+  const links = writes.filter((write) => write.path.includes('/sessions/'))
+  expect(links.length).toBe(1)
+  expect(links[0]?.path).toBe('/home/u/.claude/agent-fleet/sessions/a1.json')
+  const content = JSON.parse(links[0]?.text ?? '{}')
+  expect(content).toEqual({
+    agentId: 'a1',
+    harness: 'codex',
+    session: SID,
+    cwd: '/work',
+    model: 'gpt-6.1-sol',
+    updatedAt: content.updatedAt,
+  })
+  expect(new Date(content.updatedAt).toISOString()).toBe(content.updatedAt)
+})
+
+test('a failed session link write leaves the run successful', async ($, on) => {
+  const clock = mock.clock(on)
+  arrange(on, [], split(relayLines([...OPEN, say('m1', 'all done'), ...done()])), 0, [], 'reject')
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await runTurn($)
+  await clock.settle()
+  expect(result.answer).toContain('all done')
+})
