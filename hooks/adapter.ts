@@ -29,9 +29,10 @@ export type Adapter = {
   }
   // Runs behind relay/relay.mjs, which needs Node 22.18 or later. install: an ACP adapter fleet installs
   // once from a lockfile it ships, into ~/.claude/agent-fleet/acp/<dir>; start then gets its entry point,
-  // from the `latest` folder when the person chose to fetch the newest one instead.
+  // from the `latest` folder when the person chose to fetch the newest one instead. Without install, the
+  // harness's own command speaks ACP and start gets no entry point.
   readonly relay: {
-    readonly install: { readonly dir: string; readonly package: string; readonly files: readonly string[]; readonly entry: string }
+    readonly install?: { readonly dir: string; readonly package: string; readonly files: readonly string[]; readonly entry: string }
   }
   start(c: {
     choice: Choice
@@ -42,7 +43,7 @@ export type Adapter = {
     inbox?: string
     guard?: Readonly<Record<string, string>>
     mode: Mode
-    installed: string
+    installed?: string
   }): ProcessSpawnRequest
   // A parser per run: message boundaries can depend on earlier lines, and session is what the run asked to resume.
   events(session: string | undefined): (line: string) => Norm[]

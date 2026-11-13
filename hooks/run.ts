@@ -32,7 +32,7 @@ export type RunInput = {
   block?: number // the first content block, after an interrupted run's
   guard: Readonly<Record<string, string>> | undefined
   mode: Mode
-  installed: string
+  installed?: string
   models?: readonly string[] // the harness's offered models, for a refused model's nearest
   save(session: string): Promise<void>
 }

@@ -104,6 +104,7 @@ export const codex = {
     const readOnly = codexMode(choice, mode).agentMode === 'read-only'
     // Fail closed: without the guard, MCP servers would run outside the read-only sandbox.
     if (readOnly && guard === undefined) throw new Error('codex cannot prove read-only without its MCP guard')
+    if (installed === undefined) throw new Error('codex-acp is not installed')
     return acpStart(CODEX, {
       root,
       prompt,

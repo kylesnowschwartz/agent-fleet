@@ -261,7 +261,7 @@ type Drive = {
   prompt: string
   chosen: Choice
   mode: Mode
-  installed: string
+  installed: string | undefined
   guard: Readonly<Record<string, string>> | undefined
   signal: AbortSignal
 }

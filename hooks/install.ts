@@ -37,10 +37,10 @@ async function prune($: Engine, root: string, dir: string): Promise<void> {
   await $.process.run(['node', '-e', remove, ...old], { timeoutMs: 60_000 }).catch(() => undefined)
 }
 
-// Every harness needs Node, for the step server that reports its tool calls, and the relay too; its ACP
-// adapter needs its pinned copy, installed once, or with latest the newest, once per session.
+// Every harness needs Node, for the step server that reports its tool calls, and the relay too; an ACP
+// adapter that installs needs its pinned copy, installed once, or with latest the newest, once per session.
 // A string says why the run cannot start.
-export async function relayReady(w: Installs, $: Engine, adapter: Adapter, latest: boolean): Promise<{ installed: string } | string> {
+export async function relayReady(w: Installs, $: Engine, adapter: Adapter, latest: boolean): Promise<{ installed?: string } | string> {
   w.node ??= $.process.run(['node', '-p', 'process.versions.node'], { timeoutMs: 15_000 }).then(
     (r) => (r.exitCode === 0 ? r.stdout.trim() : undefined),
     () => undefined,
@@ -49,6 +49,7 @@ export async function relayReady(w: Installs, $: Engine, adapter: Adapter, lates
   if (!version || !nodeOk(version))
     return `fleet needs Node 22.18 or later on PATH to run ${adapter.name}${version ? `, not ${version}` : ''}. Install a current Node LTS and restart Claude Code.`
   const install = adapter.relay.install
+  if (!install) return {}
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
   if (!home) return `${adapter.name} needs a home folder to install ${install.dir} into.`
   const root = `${home}/.claude/agent-fleet/acp`
