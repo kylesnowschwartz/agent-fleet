@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { check, familyOf, HARNESSES } from '../models-check.mjs'
+
+const root = fileURLToPath(new URL('../..', import.meta.url))
+const SCRIPT = join(root, 'scripts/models-check.mjs')
+const PI_LIST = join(root, 'tests/fixtures/pi-list-models.txt')
+const CODEX_LIST = join(root, 'tests/fixtures/codex-debug-models.json')
+const pi = readFileSync(PI_LIST, 'utf8')
+const codex = readFileSync(CODEX_LIST, 'utf8')
+
+const FILE = {
+  pi: {
+    default: 'fast',
+    models: {
+      fast: { model: 'google/gemini-3.7-flash', thinking: 'low' },
+      gone: { model: 'google/gemini-1.0-pro' },
+      kimi: { model: 'bedrock-open/moonshotai.kimi-k2.5', thinking: 'high' },
+    },
+  },
+  codex: { models: { review: { model: 'astra' }, old: { model: 'gpt-1-sol' } } },
+}
+
+test('the family rule replaces each version number with #', () => {
+  assert.equal(familyOf('google/gemini-3.7-flash'), 'gemini-#-flash')
+  assert.equal(familyOf('google/gemini-3.5-flash-lite'), 'gemini-#-flash-lite')
+  assert.equal(familyOf('gpt-6.1-sol'), 'gpt-#-sol')
+})
+
+test('the pi fixture parses into provider/model ids with thinking support', () => {
+  const listed = HARNESSES.pi.parse(pi)
+  assert.ok(listed.some((m) => m.id === 'google/gemini-3.7-flash' && m.thinking))
+  assert.ok(listed.some((m) => m.id === 'bedrock-open/moonshotai.kimi-k2.5' && !m.thinking))
+})
+
+test('pi: missing names, same-family models, unsupported thinking and unused providers', () => {
+  const { harnesses, skipped } = check({ pi: FILE.pi }, { pi })
+  assert.deepEqual(skipped, [])
+  const [report] = harnesses
+  assert.deepEqual(report.notListed, [{ name: 'gone', model: 'google/gemini-1.0-pro' }])
+  const fast = report.sameFamily.find((s) => s.name === 'fast')
+  assert.ok(fast.others.includes('google/gemini-3.8-flash'))
+  assert.ok(!fast.others.includes('google/gemini-3.7-flash'))
+  assert.ok(!fast.others.includes('google/gemini-3.5-flash-lite'))
+  assert.deepEqual(report.thinkingUnsupported, [
+    { name: 'kimi', model: 'bedrock-open/moonshotai.kimi-k2.5', thinking: 'high' },
+  ])
+  assert.ok(!report.unusedProviders.includes('google'))
+  assert.ok(!report.unusedProviders.includes('bedrock-open'))
+})
+
+test('codex: a tier word is not reported missing; a retired id is', () => {
+  const { harnesses } = check({ codex: FILE.codex }, { codex })
+  const [report] = harnesses
+  assert.deepEqual(report.notListed, [{ name: 'old', model: 'gpt-1-sol' }])
+  assert.ok(report.sameFamily[0].others.includes('gpt-6.1-sol'))
+  assert.deepEqual(report.unusedProviders, [])
+})
+
+test('an unknown harness and an empty list are skipped with a reason', () => {
+  const { harnesses, skipped } = check({ other: { models: {} }, pi: FILE.pi }, { pi: '' })
+  assert.deepEqual(harnesses, [])
+  assert.deepEqual(
+    skipped.map((s) => s.harness),
+    ['other', 'pi'],
+  )
+})
+
+test('a harness whose CLI is not on PATH is skipped', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'models-check-'))
+  const file = join(dir, 'models.json')
+  writeFileSync(file, JSON.stringify(FILE))
+  const out = execFileSync(process.execPath, [SCRIPT, '--file', file], { encoding: 'utf8', env: { PATH: dir } })
+  const { skipped } = JSON.parse(out)
+  assert.deepEqual(skipped, [
+    { harness: 'pi', why: 'pi is not on PATH' },
+    { harness: 'codex', why: 'codex is not on PATH' },
+  ])
+})
+
+test('the CLI exits 0 with differences and prints text with --text, leaving the file unchanged', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'models-check-'))
+  const file = join(dir, 'models.json')
+  const before = JSON.stringify(FILE)
+  writeFileSync(file, before)
+  const r = spawnSync(
+    process.execPath,
+    [SCRIPT, '--file', file, '--text', '--list', `pi=${PI_LIST}`, '--list', `codex=${CODEX_LIST}`],
+    { encoding: 'utf8', env: { PATH: dir } },
+  )
+  assert.equal(r.status, 0)
+  assert.match(r.stdout, /not listed: gone -> google\/gemini-1\.0-pro/)
+  assert.match(r.stdout, /thinking set but not supported: kimi/)
+  assert.equal(readFileSync(file, 'utf8'), before)
+})
+
+test('an unreadable or invalid model file, or a bad argument, exits nonzero', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'models-check-'))
+  const bad = join(dir, 'bad.json')
+  writeFileSync(bad, '{not json')
+  for (const args of [['--file', join(dir, 'none.json')], ['--file', bad], ['--bogus']]) {
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: dir } })
+    assert.equal(r.status, 2, args.join(' '))
+  }
+})
