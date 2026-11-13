@@ -16,7 +16,7 @@ async function drain(gen: AsyncGenerator<TurnStepChunk | Mark, TurnStepResult>) 
 
 test('a child whose wait fails ends its answer with the failure, never by throwing', async () => {
   const w = world()
-  route(w, 'a1', 'via:codex', { k: 'child', id: 'c', parent: 'root', title: 'List acp' })
+  route(w, 'a1', 'fleet:codex', { k: 'child', id: 'c', parent: 'root', title: 'List acp' })
   w.nested.set('n1', 'a1/c#1')
   const { result } = await drain(
     childRun(w, 'n1', 'codex', { turnId: 't1', index: 0 }, new AbortController().signal, false, async () => {

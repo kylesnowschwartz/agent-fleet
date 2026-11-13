@@ -12,7 +12,7 @@ const HELP = helpOf(codex, [])
 // arrange() for a read-only run: codex lists no MCP servers, and every folder it checks exists.
 function arrangeReadOnly(on: TestOn, spawns: Spawn[]) {
   mock.env(on, ENV)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:codex', status: 'running' }] }))
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
   on('fs.write', () => ({ value: undefined }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e, next) => next(e))
@@ -221,10 +221,10 @@ test('codex- prompt lines remain aliases beside the neutral ones', async ($, on)
   expect(spawns[0]?.input).toBe('go')
 })
 
-test('a via-help line answers with HELP without spawning codex', async ($, on) => {
+test('a fleet-help line answers with HELP without spawning codex', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'via-help' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'fleet-help' })
   const { result } = await run($)
   expect(spawns).toEqual([])
   expect(result.answer).toBe(HELP)

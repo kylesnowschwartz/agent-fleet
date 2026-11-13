@@ -18,7 +18,7 @@ const THINKING = [
 // Fails the type check when the SDK adds an effort level this list lacks.
 export const everyEffort: [Exclude<ModelReasoningEffort, (typeof THINKING)[number]>] extends [never] ? true : never = true
 
-// Read-only is the one mode via defends. Otherwise codex works in its workspace sandbox and asks before
+// Read-only is the one mode fleet defends. Otherwise codex works in its workspace sandbox and asks before
 // going past it, as codex exec did; the question reaches the person, except in bypass (approved) and
 // dontAsk (denied). Never codex-acp's own default, auto review: its reviewer approved a network
 // escalation itself, and nobody was asked (reproduced).

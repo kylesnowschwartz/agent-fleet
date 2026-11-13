@@ -170,7 +170,7 @@ const stream = acp.ndJsonStream(
   Readable.toWeb(agent.stdout) as ReadableStream<Uint8Array>,
 )
 const result = await acp
-  .client({ name: 'via' })
+  .client({ name: 'fleet' })
   .onRequest(acp.methods.client.session.requestPermission, (ctx) => {
     const { toolCall, options } = ctx.params
     if (policy === 'allow') return choose(options, 'allow_once')

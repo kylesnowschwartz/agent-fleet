@@ -38,7 +38,7 @@ jobs:
         run: claude plugin validate --strict . < /dev/null
       # relay/relay.mjs is the committed bundle the plugin runs, so a change to its source or to the
       # bundled SDK must come with a rebuilt bundle.
-      # Biome formats and lints, and keeps hooks/acp, the generic ACP client, from importing via's own code.
+      # Biome formats and lints, and keeps hooks/acp, the generic ACP client, from importing fleet's own code.
       - name: Lint, and the relay bundle matches its source
         run: |
           npx -y pnpm@12.15.0 install --frozen-lockfile

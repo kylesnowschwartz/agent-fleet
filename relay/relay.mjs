@@ -10364,7 +10364,7 @@ var stream = ndJsonStream2(
   Writable.toWeb(agent.stdin),
   Readable.toWeb(agent.stdout)
 );
-var result = await client({ name: "via" }).onRequest(methods.client.session.requestPermission, (ctx) => {
+var result = await client({ name: "fleet" }).onRequest(methods.client.session.requestPermission, (ctx) => {
   const { toolCall, options } = ctx.params;
   if (policy === "allow") return choose(options, "allow_once");
   if (policy === "deny" || !process.env.RELAY_INBOX) return choose(options, "reject_once");

@@ -23,7 +23,7 @@ const LISTED = 30
 
 function helpName(line: string, adapter: PromptAdapter): boolean {
   const name = HELP_LINE.exec(line)?.[1]?.toLowerCase()
-  return name === 'via' || name === adapter.name.toLowerCase()
+  return name === 'fleet' || name === adapter.name.toLowerCase()
 }
 
 function isHeader(line: string, adapter: PromptAdapter): boolean {
@@ -72,7 +72,7 @@ export function promptOf(text: string, adapter: PromptAdapter): PromptSpec {
   return help ? { prompt, help } : { prompt, ...asked }
 }
 
-// models: the harness's own list, best or default first; empty until via has read it once.
+// models: the harness's own list, best or default first; empty until fleet has read it once.
 export function helpOf(adapter: HelpAdapter, models: readonly string[]): string {
   const name = adapter.name
   const shown = models.slice(0, LISTED)
@@ -100,7 +100,7 @@ export function descriptionOf(adapter: HelpAdapter, models: readonly string[]): 
   const top = models[0] ? [`\`model: ${models[0]}\``, '`tools: read`'] : ['`tools: read`']
   if (adapter.thinking.length > 0) top.push('`thinking: high`')
   const steer = ' SendMessage steers it mid-run; one starting `interrupt:` stops its current step first.'
-  return `${adapter.about} Top lines: ${top.join(' ')}. \`via-help\` for more.${steer}`
+  return `${adapter.about} Top lines: ${top.join(' ')}. \`fleet-help\` for more.${steer}`
 }
 
 // The offered models closest to one a harness refused, by shared name parts (deepseek, v4, free).

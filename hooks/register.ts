@@ -34,7 +34,7 @@ async function onPath($: Pick<EngineInterface, 'env' | 'fs'>, bin: string): Prom
 // the harness gets the task alone, so its prompt lines (model:, tools:) are read from its top.
 // Only a message that is nothing but envelopes is unwrapped. One linear pass: an attribute may hold a
 // quoted >, and a message full of unclosed openers must not cost quadratic time.
-// A SendMessage to a via agent that has answered resumes it with the message wrapped, so a slash
+// A SendMessage to a fleet agent that has answered resumes it with the message wrapped, so a slash
 // command or a prompt line in it would not be at the top: codex-acp runs /compact only there.
 const SENT = 'The coordinator sent a message while you were working:\n'
 const ADDRESS = '\n\nAddress this before completing your current task.'
@@ -76,17 +76,17 @@ export function unwrapped(text: string): string {
 }
 
 // The tool of the server plugin.json declares as `step`, named as Claude Code names a plugin's server.
-const STEP = 'mcp__plugin_via_step__step'
+const STEP = 'mcp__plugin_fleet_step__step'
 
 const CLAUDE = /claude|opus|sonnet|haiku|fable/i
 const KEPT = 4
 const DROPPED = "Earlier steps of this run were dropped from Claude Code's copy; the harness still has them."
 
-// Claude Code reads a via agent's usage as its own context and refuses a step past the window, 200k for
+// Claude Code reads a fleet agent's usage as its own context and refuses a step past the window, 200k for
 // a model it does not know. This variable sizes only such models; with a gateway model on the main loop
-// it would size that too, so via sets it only while Claude is the main model, and never over the
-// person's own value. via's value is told apart by being exactly RAISED, so a reload or a /model
-// switch undoes only via's. The process's children inherit it, as any variable.
+// it would size that too, so fleet sets it only while Claude is the main model, and never over the
+// person's own value. fleet's value is told apart by being exactly RAISED, so a reload or a /model
+// switch undoes only fleet's. The process's children inherit it, as any variable.
 const RAISED = String(1e9)
 async function sizeWindow($: Pick<EngineInterface, 'env'>, main: string): Promise<void> {
   const now = await $.env.get('CLAUDE_CODE_MAX_CONTEXT_TOKENS')
@@ -113,7 +113,7 @@ export const register: Register = (on, options) => {
   const asked = options.timeoutMinutes
   const world: World = {
     adapters: new Map<string, Adapter>(HARNESSES.map((adapter) => [adapter.name, adapter])),
-    // The codexAcp setting: codex-acp's newest, rather than the version via pins.
+    // The codexAcp setting: codex-acp's newest, rather than the version fleet pins.
     latest: new Set(options.codexAcp === 'latest' ? ['codex'] : []),
     timeoutMinutes: typeof asked === 'number' && Number.isFinite(asked) && asked > 0 ? asked : 30,
     turns: new Map(),
@@ -135,11 +135,11 @@ export const register: Register = (on, options) => {
     const built = await next(e)
     return {
       ...built,
-      viaSteps: {
+      fleetSteps: {
         wait: ({ agentId, turnId }: { agentId: string; turnId: string }) =>
           waitStep(world, agentId, turnId, (wake) => built.clock.after(5_000, wake)),
       },
-      viaChildren: {
+      fleetChildren: {
         wait: ({ key }: { key: string }) => waitChild(world, key, (wake) => built.clock.after(5_000, wake)),
       },
     }
@@ -170,18 +170,18 @@ export const register: Register = (on, options) => {
     return started
   })
 
-  // A via agent's own Agent call, for its harness's subagent: approved here, since auto mode's classifier
-  // judges only calls a model's request made, and via makes this one up.
+  // A fleet agent's own Agent call, for its harness's subagent: approved here, since auto mode's classifier
+  // judges only calls a model's request made, and fleet makes this one up.
   // Only the mode's own ask is settled here: a deny, or an ask from a rule, a setting, a hook or another
   // plugin, still stands.
   on('tool.check', { tool: 'Agent' }, async (_, e, next) => {
     const verdict = await next(e)
     const own = e.agentId !== undefined && world.records.has(e.agentId) && e.tool_use_id?.startsWith(CHILD_CALL)
     const modes = verdict.decision === 'ask' && !verdict.rule && !verdict.hook && !verdict.setting && !verdict.plugin
-    return own && modes ? { decision: 'allow', reason: "via's own call for its harness's subagent" } : verdict
+    return own && modes ? { decision: 'allow', reason: "fleet's own call for its harness's subagent" } : verdict
   })
 
-  // Typed into a via agent's view while it runs: Claude Code delivers it at the agent's next step, as an
+  // Typed into a fleet agent's view while it runs: Claude Code delivers it at the agent's next step, as an
   // attachment no model reads. A harness that takes steers reads it at its own next step instead.
   // Only what the person typed (here, or from their phone): a notification, a peer's or a channel's
   // message rides the same attachment and is not theirs to steer with.
@@ -192,7 +192,9 @@ export const register: Register = (on, options) => {
       const message = typed(e.message.content)
       // A failed write loses the message: said, though the row is kept either way.
       if (message)
-        await steer($, inbox, message).catch((err: unknown) => $.ui.log(`via could not pass your message to ${inbox.name}: ${String(err)}`))
+        await steer($, inbox, message).catch((err: unknown) =>
+          $.ui.log(`fleet could not pass your message to ${inbox.name}: ${String(err)}`),
+        )
     }
     return next(e)
   })
@@ -200,7 +202,7 @@ export const register: Register = (on, options) => {
   on('agent.spawn', async ($, e, next) => {
     const [plugin, name = ''] = (e.subagentType ?? '').split(':')
     const adapter = plugin === $.plugin.name ? world.adapters.get(name) : undefined
-    // A harness's subagent, which via shows from its parent's run: no harness of its own to choose.
+    // A harness's subagent, which fleet shows from its parent's run: no harness of its own to choose.
     const key = adapter && e.tool_use_id.startsWith(CHILD_CALL) ? world.spawns.get(e.tool_use_id) : undefined
     if (adapter && key !== undefined) {
       world.spawns.delete(e.tool_use_id)
@@ -208,7 +210,7 @@ export const register: Register = (on, options) => {
       if (!e.background) {
         const channel = world.channels.get(key)
         if (channel) channel.read = true
-        return { deny: "via shows a harness's subagent only as a background agent, and background tasks are off" }
+        return { deny: "fleet shows a harness's subagent only as a background agent, and background tasks are off" }
       }
       const model = world.channels.get(key)?.model
       const started = await next({ ...e, model: model ?? adapter.name, ...(model ? { description: `${e.description} · ${model}` } : {}) })
@@ -225,7 +227,7 @@ export const register: Register = (on, options) => {
       return started
     }
     // No request reaches Claude: the agent's model is the harness's, which Claude Code stamps on every
-    // response via makes up. Claude Code takes gateway model ids. The task shows what was asked for.
+    // response fleet makes up. Claude Code takes gateway model ids. The task shows what was asked for.
     // A resume keeps what its agent started with; a workflow agent's description is the script's.
     const choice = adapter && !e.resume ? choiceOf(adapter, e.prompt) : undefined
     const shown = choice && !e.workflow ? [choice.model, choice.thinking].filter(Boolean).join(' · ') : ''
@@ -263,19 +265,19 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // No model reads a via agent's conversation, only the screen, and the harness keeps its own context.
+  // No model reads a fleet agent's conversation, only the screen, and the harness keeps its own context.
   // Claude Code still refuses a step once the conversation passes its window, and its summarizer cannot
-  // run on the harness's model: so via drops the old rows itself. Skipping would leave the step refused.
+  // run on the harness's model: so fleet drops the old rows itself. Skipping would leave the step refused.
   on('session.compact', async ($, e, next) => {
     if (e.agentId === undefined || !(await adapterOf(world, $, e.agentId))) return next(e)
-    if (e.trigger === 'precompute') return { skip: 'via compacts without a summary.' }
+    if (e.trigger === 'precompute') return { skip: 'fleet compacts without a summary.' }
     // From an assistant message, so no tool result is kept without its call.
     const from = e.messages.findIndex((m, i) => i >= e.messages.length - KEPT && m.role === 'assistant')
     const note = { role: 'user' as const, text: DROPPED, toolUses: [] }
     return { messages: from === -1 ? [note] : [note, ...e.messages.slice(from)] }
   })
 
-  // A /model switch to a gateway model must not keep a window sized for via's agents.
+  // A /model switch to a gateway model must not keep a window sized for fleet's agents.
   on('classic.PostModelSwitch', async ($, e, next) => {
     const done = await next(e)
     await sizeWindow($, e.to_model).catch(() => undefined)
@@ -292,11 +294,11 @@ export const register: Register = (on, options) => {
 
   // The matcher's type names only built-in tools; an MCP tool's full name is accepted at run time.
   on('tool.call', { tool: STEP as 'Bash' }, (_, e, next) => answerCall(world, e.tool_use_id, next.signal)).catch(() => ({
-    deny: 'via could not report this harness tool call.',
+    deny: 'fleet could not report this harness tool call.',
   }))
 
   on('ui.render', { component: 'ToolUse' }, (_, e, next) => (e.props.tool === world.tool ? drawCall(e.props) : next(e)))
-  // Claude Code decides which calls fold; via only counts them, and only a run of its own calls alone.
+  // Claude Code decides which calls fold; fleet only counts them, and only a run of its own calls alone.
   on('ui.render', { component: 'ToolGroup' }, (_, e, next) =>
     !e.props.isExpanded && e.props.isCallsOnly === true && e.props.calls.every((call) => call.tool === world.tool)
       ? drawGroup(e.props)
@@ -308,17 +310,17 @@ export const register: Register = (on, options) => {
   on('turn.step', async function* ($, e, next) {
     return yield* turnStep(world, $, e, next)
   }).catch(async function* ($, e, next) {
-    // A via step that throws would otherwise be skipped, and the request would go to the model with the
-    // harness's model id. End the via turn with an explicit failure instead.
+    // A fleet step that throws would otherwise be skipped, and the request would go to the model with the
+    // harness's model id. End the fleet turn with an explicit failure instead.
     // From memory: turnStep's adapterOf loaded the record before anything that can throw.
     const agentId = e.agentId
     const record = agentId === undefined ? undefined : world.records.get(agentId)
     const adapter = record === undefined ? undefined : world.adapters.get(record.harness)
     if (agentId === undefined || !record || !adapter) return yield* next(e)
     const why = next.error.message ? `${next.error.kind}: ${next.error.message}` : next.error.kind
-    $.ui.log(`via's step for ${adapter.name} failed (${why})`)
+    $.ui.log(`fleet's step for ${adapter.name} failed (${why})`)
     endJob(world, agentId)
-    const report = `The ${adapter.name}${record.nested ? ' subagent' : ''} failed: via could not render its next step.`
+    const report = `The ${adapter.name}${record.nested ? ' subagent' : ''} failed: fleet could not render its next step.`
     // A nested agent's later steps, here or in a new process, answer this rather than the cut-off; an answer it
     // already has is kept.
     if (record.nested && !record.report) await updateRecord(world, $, agentId, { report })

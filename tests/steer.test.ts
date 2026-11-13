@@ -19,14 +19,14 @@ import {
   type Write,
 } from './helpers'
 
-const INBOX = '/home/u/.claude/via/inbox/codex-a1.jsonl'
+const INBOX = '/home/u/.claude/agent-fleet/inbox/codex-a1.jsonl'
 const DELIVERED = 'Delivered to the running codex agent; codex reads it at its next step.'
 type TestOn = Parameters<TestBody>[1]
 
 // bottom() without its fs.write and fs.stat hooks: codex-acp installed under any home, each write seen.
 function codexWorld(on: TestOn, env: Record<string, string>, written: (write: Write) => void) {
   mock.env(on, env)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:codex', status: 'running' }] }))
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
   on('fs.write', (_, e) => {
     written({ path: e.path, text: e.text })
     return { value: undefined }
@@ -62,7 +62,7 @@ test('a SendMessage to a live codex agent is steered into its inbox', async ($, 
   await pending
 })
 
-// Captured 2026-10-28: a message typed into a running via agent's view reaches it only as this attachment,
+// Captured 2026-10-28: a message typed into a running fleet agent's view reaches it only as this attachment,
 // at its next step, which no model reads.
 const TYPED = (text: string) =>
   `<system-reminder>\nThe user sent a new message while you were working:\n${text}\n\nThis is how Claude Code surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.\n</system-reminder>`
@@ -255,7 +255,7 @@ test('USERPROFILE stands in for HOME', async ($, on) => {
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const pending = run($)
   await clock.settle()
-  expect(spawns[0]?.env?.RELAY_INBOX).toBe('C:/Users/u/.claude/via/inbox/codex-a1.jsonl')
+  expect(spawns[0]?.env?.RELAY_INBOX).toBe('C:/Users/u/.claude/agent-fleet/inbox/codex-a1.jsonl')
   await clock.advance(30 * 60 * 1000)
   await pending
 })

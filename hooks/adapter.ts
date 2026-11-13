@@ -27,8 +27,8 @@ export type Adapter = {
     env(stdout: string): Record<string, string> | undefined
     readonly why: string
   }
-  // Runs behind relay/relay.mjs, which needs Node 22.18 or later. install: an ACP adapter via installs
-  // once from a lockfile it ships, into ~/.claude/via/acp/<dir>; start then gets its entry point,
+  // Runs behind relay/relay.mjs, which needs Node 22.18 or later. install: an ACP adapter fleet installs
+  // once from a lockfile it ships, into ~/.claude/agent-fleet/acp/<dir>; start then gets its entry point,
   // from the `latest` folder when the person chose to fetch the newest one instead.
   readonly relay: {
     readonly install: { readonly dir: string; readonly package: string; readonly files: readonly string[]; readonly entry: string }

@@ -4,9 +4,9 @@ import { CHILD_CALL, type Mark } from './acp/steps'
 import { deliver, respond } from './handback'
 import { answeredBy, StepWriter } from './writer'
 
-// A harness's own subagents (ACP's subagents RFD) as Claude Code agents nested under the via agent: the
-// via agent's step calls the Agent tool, and via drives the nested agent's steps from what the child's
-// session says. Its events reach via only through the parent's run, which a parent step is always
+// A harness's own subagents (ACP's subagents RFD) as Claude Code agents nested under the fleet agent: the
+// fleet agent's step calls the Agent tool, and fleet drives the nested agent's steps from what the child's
+// session says. Its events reach fleet only through the parent's run, which a parent step is always
 // reading while the harness runs, so the nested agent waits on a queue the parent's run fills.
 
 type Queued = Norm | { readonly k: 'end'; readonly failure?: string } | { readonly k: 'spawn'; readonly child: string }
@@ -21,10 +21,10 @@ export type Channel = {
   spawned: boolean
   ended: boolean
   read: boolean // its nested agent has shown it all
-  closed: boolean // the via agent's run ended
+  closed: boolean // the fleet agent's run ended
 }
 export type Children = {
-  // By `${via agent id}/${child session id}`, the child's current assignment, and by each assignment's key.
+  // By `${fleet agent id}/${child session id}`, the child's current assignment, and by each assignment's key.
   channels: Map<string, Channel>
   nested: Map<string, string> // by the nested agent's id: its channel's key
 }
@@ -34,7 +34,7 @@ const put = (channel: Channel, item: Queued) => {
   channel.wake?.()
 }
 
-// A child's event, from the via agent's run: a spawn mark for the first one of a child of the harness's
+// A child's event, from the fleet agent's run: a spawn mark for the first one of a child of the harness's
 // own session; a nested child's spawn goes to its parent's queue, whose agent makes it.
 export function route(w: Children, agentId: string, type: string, event: Extract<Norm, { k: 'child' | 'of' }>): Mark[] {
   const key = (session: string) => `${agentId}/${session}`
@@ -88,7 +88,7 @@ const FRAMING = [
   'That "other Claude session" is an agent',
 ]
 
-// A nested agent's end, or a message sent as it (auto mode's note on its work), can reach its via parent
+// A nested agent's end, or a message sent as it (auto mode's note on its work), can reach its fleet parent
 // as a turn after the parent's run. Without them and Claude Code's framing, what is left is the turn's
 // prompt: '' for a wake, which runs nothing; undefined when the turn has none of them.
 export function woken(text: string, nested: ReadonlyMap<string, unknown>): string | undefined {
@@ -112,7 +112,7 @@ export function woken(text: string, nested: ReadonlyMap<string, unknown>): strin
     .trim()
 }
 
-// The via agent's run ended: its harness's subagents can say nothing more. Their queues stay for their
+// The fleet agent's run ended: its harness's subagents can say nothing more. Their queues stay for their
 // nested agents, whose first step can come after the parent's last; each drops its own once read.
 export function closeChildren(w: Children, agentId: string, failure?: string): void {
   for (const [key, channel] of w.channels) {

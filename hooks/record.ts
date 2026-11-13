@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import type { Choice } from '../types'
 
-// Everything via knows about one of its agents, in one place. Kept in $.store, the one tier that outlives
+// Everything fleet knows about one of its agents, in one place. Kept in $.store, the one tier that outlives
 // the process: a session sent to the background continues in a new process with none of the spawn's
 // memory, and $.state only survives a reload of the plugin's code.
 export type AgentRecord = {
@@ -14,7 +14,7 @@ export type AgentRecord = {
   session?: string // the harness's session, which its next turn resumes
   report?: string // its last answer
   handedBack?: boolean // that answer has gone back
-  // Made up in this process for an agent with no record it could read (spawned before via loaded, evicted, or
+  // Made up in this process for an agent with no record it could read (spawned before fleet loaded, evicted, or
   // a store that failed): never stored, so it cannot overwrite the real one.
   rebuilt?: true
 }
@@ -47,7 +47,7 @@ function unsaved(w: Records, $: Store, error: unknown): void {
       why = String(error)
     } catch {}
     $.ui.log(
-      `via could not read or save its agent records (${why}): an agent resumed after a restart runs read-only, without its last answer.`,
+      `fleet could not read or save its agent records (${why}): an agent resumed after a restart runs read-only, without its last answer.`,
     )
   } catch {}
 }

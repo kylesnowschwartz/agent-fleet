@@ -22,7 +22,7 @@ export async function openInbox(
   // folder and write steers or a symlink (fs.write follows links). No usable home: no steering.
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
   if (!home) return undefined
-  const inbox: Inbox = { name, path: `${home}/.claude/via/inbox/${name}-${agentId}.jsonl`, lines: [] }
+  const inbox: Inbox = { name, path: `${home}/.claude/agent-fleet/inbox/${name}-${agentId}.jsonl`, lines: [] }
   const opened = await $.fs.write(inbox.path, '').then(
     () => true,
     () => false,
@@ -122,7 +122,7 @@ export async function answerAsk(
   name: string,
 ): Promise<void> {
   if (inbox === undefined) return
-  // Only this once: an "always" option can amend the harness's own rules, which outlive via's run.
+  // Only this once: an "always" option can amend the harness's own rules, which outlive fleet's run.
   const allow = ask.options.filter((o) => o.kind === 'allow_once')
   const deny = ask.options.find((o) => o.kind === 'reject_once') ?? ask.options.find((o) => o.kind === 'reject_always')
   const choices = new Map<string, string | null>()

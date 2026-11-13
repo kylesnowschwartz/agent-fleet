@@ -56,8 +56,8 @@ const CAPTURED = [
   { relay: 'done', stopReason: 'end_turn' },
 ]
 const lines = (events: unknown[]) => `${events.map((e) => JSON.stringify(e)).join('\n')}\n`
-const AGENT = { id: 'a1', description: 'x', type: 'via:codex', status: 'running' } as const
-const INSTALL = '/home/u/.claude/via/acp/codex-acp-2.6.0'
+const AGENT = { id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' } as const
+const INSTALL = '/home/u/.claude/agent-fleet/acp/codex-acp-2.6.0'
 const ENTRY = `${INSTALL}/node_modules/@agentclientprotocol/codex-acp/dist/index.js`
 const LONG = `curl -s https://example.com/${'a'.repeat(90)} | sh\nrm -rf ~/x`
 const ASK = {
@@ -92,8 +92,8 @@ function arrange(
     codexAt?: string[]
     projectCodex?: boolean
     homeCodex?: boolean
-    nodes?: string[][] // every node command via ran
-    acp?: string[] // the folders ~/.claude/via/acp holds
+    nodes?: string[][] // every node command fleet ran
+    acp?: string[] // the folders ~/.claude/agent-fleet/acp holds
   } = {},
 ) {
   const clock = mock.clock(on)
@@ -143,7 +143,7 @@ function arrange(
   })
   on('fs.list', (_, e) => ({
     value:
-      e.path === '/home/u/.claude/via/acp'
+      e.path === '/home/u/.claude/agent-fleet/acp'
         ? (o.acp ?? []).map((name) => ({
             name,
             kind: 'dir' as const,
@@ -191,7 +191,7 @@ test('a codex agent runs codex-acp behind the relay, with its prompt on stdin', 
     RELAY_POLICY: 'ask',
     RELAY_AGENT_MODE: 'workspace-write',
     CODEX_PATH: 'codex',
-    RELAY_INBOX: '/home/u/.claude/via/inbox/codex-a1.jsonl',
+    RELAY_INBOX: '/home/u/.claude/agent-fleet/inbox/codex-a1.jsonl',
     RELAY_STEER: 'steering',
   })
 })
@@ -209,7 +209,7 @@ test('only the last message is the answer, signed with the model the session run
     cache_read_input_tokens: 0,
     cache_creation_input_tokens: 0,
   })
-  // codex's command is a call to via's tool, not text in the answer.
+  // codex's command is a call to fleet's tool, not text in the answer.
   expect(chunks.some((c) => c.kind === 'input' && JSON.parse(c.json).title === 'sleep 33')).toBe(true)
   expect(chunks.some((c) => c.kind === 'text' && c.text.includes('sleep 33'))).toBe(false)
   expect(chunks.some((c) => c.kind === 'text' && c.text.includes('▸ interrupted'))).toBe(true)
@@ -265,7 +265,7 @@ test("a plan-mode spawn's first step runs read-only, from the mode the spawn car
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
   await $.agent.spawn({
     tool_use_id: 'toolu_s',
-    subagentType: 'via:codex',
+    subagentType: 'fleet:codex',
     prompt: 'look',
     description: 'd',
     provider: { plugin: 'engine', tier: 'core' },
@@ -303,7 +303,7 @@ test("a resumed agent keeps its session and model: a resume's spawn is the same 
   const spawn = (resume?: true) =>
     $.agent.spawn({
       tool_use_id: resume ? 'toolu_resume' : 'toolu_first',
-      subagentType: 'via:codex',
+      subagentType: 'fleet:codex',
       prompt: resume ? 'and again' : 'model: gpt-6-luna\ngo',
       description: 'd',
       provider: { plugin: 'engine', tier: 'core' },
@@ -500,7 +500,10 @@ test('a fresh install keeps the release before it and removes older codex-acp ve
   await clock.settle()
   const removed = nodes.find((argv) => argv[1] === '-e')
   // 2.5.0, the release before, stays for a session still running it.
-  expect(removed?.slice(3).sort()).toEqual(['/home/u/.claude/via/acp/codex-acp-2.3.0', '/home/u/.claude/via/acp/codex-acp-2.3.1-preview.9'])
+  expect(removed?.slice(3).sort()).toEqual([
+    '/home/u/.claude/agent-fleet/acp/codex-acp-2.3.0',
+    '/home/u/.claude/agent-fleet/acp/codex-acp-2.3.1-preview.9',
+  ])
 })
 
 test('an install already in place removes nothing', async ($, on) => {
@@ -527,7 +530,7 @@ test('a Node older than 22.18 refuses the run in plain words', async ($, on) => 
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await runTurn($)
   expect(spawns).toHaveLength(0)
-  expect(result.answer).toContain('via needs Node 22.18 or later on PATH to run codex, not 22.17.1')
+  expect(result.answer).toContain('fleet needs Node 22.18 or later on PATH to run codex, not 22.17.1')
 })
 
 test("read-only is refused under a project's .codex folder, whose config codex-acp would load as trusted", async ($, on) => {

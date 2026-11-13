@@ -1,7 +1,7 @@
 {
-  "name": "via",
+  "name": "fleet",
   "version": "0.9.0",
-  "description": "A Claude Code subagent type whose model steps run another coding-agent harness CLI, so agents show in Claude Code's agent list, stream live and take follow-ups.",
+  "description": "A Claude Code subagent type whose model steps run the Codex CLI, so agents show in Claude Code's agent list, stream live and take follow-ups.",
   "author": {
     "name": "Sean Floyd"
   },
@@ -17,7 +17,7 @@
     "codexAcp": {
       "type": "string",
       "title": "Codex ACP adapter",
-      "description": "pinned (default): the codex-acp version via ships with, its whole dependency tree locked and verified, installed once. latest: install the newest codex-acp once per Claude Code session, its dependencies unpinned.",
+      "description": "pinned (default): the codex-acp version fleet ships with, its whole dependency tree locked and verified, installed once. latest: install the newest codex-acp once per Claude Code session, its dependencies unpinned.",
       "options": [
         "pinned",
         "latest"

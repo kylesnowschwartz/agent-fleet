@@ -1,4 +1,4 @@
-# Live check: plays via's side of the relay's permission questions, answering each with a fixed choice.
+# Live check: plays fleet's side of the relay's permission questions, answering each with a fixed choice.
 # Usage: python3 -I ask-check.py <workdir> <agent mode> <allow|deny> <prompt> -- <agent command...>
 import json, os, subprocess, sys, time
 

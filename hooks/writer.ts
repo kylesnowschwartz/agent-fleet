@@ -1,7 +1,7 @@
 import type { TurnStepChunk, TurnUsage } from 'claude-code'
 import type { Mark } from './acp/steps'
 
-// What a run says, block by block, and its answer so far: one for a via agent's run (run.ts), one for a
+// What a run says, block by block, and its answer so far: one for a fleet agent's run (run.ts), one for a
 // nested agent's (children.ts). Each call, plan row or spawn ends a step, and Claude Code takes the last
 // step's text as the answer: `spoke` says whether the answer is in the step being written.
 export class StepWriter {

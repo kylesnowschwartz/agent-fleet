@@ -17,9 +17,9 @@ export const STUB = {
 } as const
 export type Spawn = { argv: string[]; input: string | undefined; env?: Record<string, string> }
 export type Write = { path: string; text: string }
-const AGENT = { id: 'a1', description: 'x', type: 'via:codex', status: 'running' } as const
+const AGENT = { id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' } as const
 // The pinned codex-acp, which bottom() reports as installed.
-export const INSTALL = '/home/u/.claude/via/acp/codex-acp-2.6.0'
+export const INSTALL = '/home/u/.claude/agent-fleet/acp/codex-acp-2.6.0'
 export const ENTRY = `${INSTALL}/node_modules/@agentclientprotocol/codex-acp/dist/index.js`
 export const SID = 'codex-s1'
 // The relay's lines for a codex session's text, as relay/relay.mjs writes them.
@@ -50,7 +50,7 @@ export async function run($: TestDollar, step: typeof STEP = STEP) {
   }
 }
 
-// Runs a turn to its end as the engine would: each step that ends with a call to via's tool gets the
+// Runs a turn to its end as the engine would: each step that ends with a call to fleet's tool gets the
 // call answered through tool.call, then the next step. calls: what each answer said.
 export async function runTurn($: TestDollar, step: typeof STEP = STEP) {
   const chunks: TurnStepChunk[] = []
@@ -59,7 +59,7 @@ export async function runTurn($: TestDollar, step: typeof STEP = STEP) {
     const done = await run($, { ...step, index })
     chunks.push(...done.chunks)
     const tool = done.chunks.find((c) => c.kind === 'tool')
-    if (done.result.stopReason !== 'tool_use' || tool?.kind !== 'tool' || tool.name !== 'mcp__plugin_via_step__step')
+    if (done.result.stopReason !== 'tool_use' || tool?.kind !== 'tool' || tool.name !== 'mcp__plugin_fleet_step__step')
       return { chunks, result: done.result, calls }
     const input = done.chunks.find((c) => c.kind === 'input')
     const args = input?.kind === 'input' ? (JSON.parse(input.json) as Record<string, unknown>) : {}
@@ -69,7 +69,7 @@ export async function runTurn($: TestDollar, step: typeof STEP = STEP) {
 
 export function expectCodexSpawn(spawn: Spawn | undefined, root: string) {
   expect(spawn?.argv).toEqual(['node', `${root}/relay/relay.mjs`, '--', 'node', ENTRY])
-  expect(spawn?.env).toMatchObject({ RELAY_INBOX: '/home/u/.claude/via/inbox/codex-a1.jsonl', CODEX_PATH: 'codex' })
+  expect(spawn?.env).toMatchObject({ RELAY_INBOX: '/home/u/.claude/agent-fleet/inbox/codex-a1.jsonl', CODEX_PATH: 'codex' })
 }
 
 export const ENV = { TMPDIR: '/tmp', HOME: '/home/u' }
@@ -164,7 +164,7 @@ export function hold(on: TestOn, spawns: Spawn[], writes: Write[], before: unkno
   return { release }
 }
 
-// A World for a test that drives via's functions without the engine: what a fresh register makes.
+// A World for a test that drives fleet's functions without the engine: what a fresh register makes.
 export function testWorld(given: Partial<World> = {}): World {
   return {
     adapters: new Map(),
@@ -180,7 +180,7 @@ export function testWorld(given: Partial<World> = {}): World {
     channels: new Map(),
     nested: new Map(),
     spawns: new Map(),
-    tool: 'mcp__plugin_via_step__step',
+    tool: 'mcp__plugin_fleet_step__step',
     jobs: new Map(),
     calls: new Map(),
     ...given,
@@ -193,7 +193,7 @@ export function agentStore(on: TestOn, records: Record<string, Partial<AgentReco
   const held = new Map<string, unknown>(
     Object.entries(records).map(([id, record]) => [`agent:${id}`, { handback: false, mode: 'default', ...record }]),
   )
-  // Only via's agent keys: a model list or anything else goes on to the test's own hooks, or none.
+  // Only fleet's agent keys: a model list or anything else goes on to the test's own hooks, or none.
   const ours = (key: string) => key.startsWith('agent')
   on('store.get', (_, e, next) => (ours(e.key) ? { value: held.get(e.key) } : next(e)))
   on('store.set', (_, e, next) => {

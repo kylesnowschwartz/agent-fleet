@@ -50,7 +50,7 @@ function codexReady(on: On) {
 // arrange, for a run that may be read-only.
 function arrangeReadOnly(on: On, spawns: Spawn[], pieces: { stream: 'stdout' | 'stderr'; text: string }[]) {
   mock.env(on, ENV)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:codex', status: 'running' }] }))
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
   on('fs.write', () => ({ value: undefined }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e, next) => next(e))
@@ -153,7 +153,7 @@ test('a codex agent whose first turn carries no text runs the spawn prompt', asy
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
   await $.agent.spawn({
     tool_use_id: 'toolu_codex_spawn',
-    subagentType: 'via:codex',
+    subagentType: 'fleet:codex',
     prompt: 'from the spawn',
     description: 'd',
     provider: { plugin: 'engine', tier: 'core' },
@@ -183,7 +183,7 @@ test('a spawn teaches the harness before agent.list catches up', async ($, on) =
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
   await $.agent.spawn({
     tool_use_id: 'toolu_codex_spawn',
-    subagentType: 'via:codex',
+    subagentType: 'fleet:codex',
     prompt: 'from the spawn',
     description: 'd',
     provider: { plugin: 'engine', tier: 'core' },
@@ -198,7 +198,7 @@ test('a spawn teaches the harness before agent.list catches up', async ($, on) =
 })
 
 test('a codex agent hands its report back through SubagentHandback when the session asks for it', async ($, on) => {
-  arrange(on, [], split(lines), 0, [{ role: 'user', text: 'report via SubagentHandback', toolUses: [] }])
+  arrange(on, [], split(lines), 0, [{ role: 'user', text: 'report fleet SubagentHandback', toolUses: [] }])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   expect(result.stopReason).toBe('tool_use')
@@ -217,7 +217,7 @@ async function spawnCodex(
 ) {
   await $.agent.spawn({
     tool_use_id: 'toolu_codex_spawn',
-    subagentType: 'via:codex',
+    subagentType: 'fleet:codex',
     prompt: 'go',
     description: 'd',
     provider: { plugin: 'engine', tier: 'core' },
@@ -305,9 +305,9 @@ test('a step with no turn hands back a saved report that was never delivered', a
   expect(again.result.toolUses).toEqual([])
 })
 
-// Captured 2026-10-28: /background right after a via spawn. The new process resumed the agent
-// with no turn.start, and via answered "check the plugin is loaded" while loaded (third-cut session 858bcc0d).
-test('a step with no turn and no saved report says the run was cut off, not that via is missing', async ($, on) => {
+// Captured 2026-10-28: /background right after a fleet spawn. The new process resumed the agent
+// with no turn.start, and fleet answered "check the plugin is loaded" while loaded (third-cut session 858bcc0d).
+test('a step with no turn and no saved report says the run was cut off, not that fleet is missing', async ($, on) => {
   arrange(on, [], split(lines))
   const { result } = await run($, { ...STEP, turnId: 't3' })
   expect(result.answer).toContain('codex run was cut off before it answered')
@@ -320,7 +320,7 @@ test('a spawn keeps its harness in the store, and parallel spawns keep each othe
   const spawn = (prompt: string) =>
     $.agent.spawn({
       tool_use_id: `toolu_${prompt}`,
-      subagentType: 'via:codex',
+      subagentType: 'fleet:codex',
       prompt,
       description: 'd',
       provider: { plugin: 'engine', tier: 'core' },
@@ -335,7 +335,7 @@ test('a spawn keeps its harness in the store, and parallel spawns keep each othe
 })
 
 // Seen 2026-10-28 after /background: the new process saw no spawn and resumed the agent as general-purpose.
-test("a step from an agent the old process spawned is still via's, not passed to Claude", async ($, on) => {
+test("a step from an agent the old process spawned is still fleet's, not passed to Claude", async ($, on) => {
   mock.env(on, ENV)
   node(on)
   on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'general-purpose', status: 'running' }] }))
@@ -394,7 +394,7 @@ test('an aborted follow-up leaves no report for a step with no turn to repeat', 
       },
     },
     clock: { after: () => ({ cancel: () => {} }) },
-    viaSteps: {
+    fleetSteps: {
       wait: ({ agentId, turnId }: { agentId: string; turnId: string }) => waitStep(world, agentId, turnId, () => ({ cancel: () => {} })),
     },
     process: {
@@ -585,7 +585,7 @@ test('a model line never signs for codex: a stream that names no model says so',
   expect(result.usage).toBeNull()
 })
 
-test('an agent that is not a via agent is looked up once, not on every step', async ($, on) => {
+test('an agent that is not a fleet agent is looked up once, not on every step', async ($, on) => {
   let lists = 0
   on('agent.list', () => {
     lists += 1
@@ -635,7 +635,7 @@ test('an Esc that finds the run parked between steps ends the run, so its harnes
   await gen.next()
   const job = { turnId: 't1', gen, held: [], outputs: new Map(), abort: new AbortController(), count: 0 }
   const w = {
-    tool: 'mcp__plugin_via_step__step',
+    tool: 'mcp__plugin_fleet_step__step',
     jobs: new Map([['a1', job]]),
     calls: new Map([['toolu_1', { agentId: 'a1', id: 'c1' }]]),
     spawns: new Map(),
@@ -652,7 +652,7 @@ test('an Esc that finds the run parked between steps ends the run, so its harnes
   expect(r.value.stopReason).toBe('end_turn')
 })
 
-test("a nested agent's end that wakes its via parent after the parent's run runs nothing and repeats the report", async ($, on) => {
+test("a nested agent's end that wakes its fleet parent after the parent's run runs nothing and repeats the report", async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, split(lines))
 
@@ -664,13 +664,13 @@ test("a nested agent's end that wakes its via parent after the parent's run runs
   expect(result.answer).toBe('the report')
 })
 
-test('a child-call id via never issued is an ordinary via spawn, whose step runs its harness', async ($, on) => {
+test('a child-call id fleet never issued is an ordinary fleet spawn, whose step runs its harness', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
   on('agent.spawn', () => ({ model: 'gpt-6-luna', agentId: 'n1' }))
   await $.agent.spawn({
     tool_use_id: `${CHILD_CALL}t1_1`,
-    subagentType: 'via:codex',
+    subagentType: 'fleet:codex',
     prompt: 'List acp',
     description: 'List acp',
     provider: { plugin: 'engine', tier: 'core' },
@@ -684,9 +684,9 @@ test('a child-call id via never issued is an ordinary via spawn, whose step runs
   expect(spawns).toHaveLength(1)
 })
 
-// via's own Agent call for a harness subagent: auto mode's classifier gives no verdict on a call no model
-// request made (seen live 2026-10-28), so via settles the mode's ask, and only that.
-test("via settles only the mode's ask on its own Agent call: a deny or a rule's ask still stands", async ($, on) => {
+// fleet's own Agent call for a harness subagent: auto mode's classifier gives no verdict on a call no model
+// request made (seen live 2026-10-28), so fleet settles the mode's ask, and only that.
+test("fleet settles only the mode's ask on its own Agent call: a deny or a rule's ask still stands", async ($, on) => {
   arrange(on, [], split(lines))
   on('agent.spawn', () => ({ model: 'gpt-6.1-sol', agentId: 'a1' }))
   let verdict: { decision: 'allow' | 'ask' | 'deny'; rule?: string } = { decision: 'ask' }
@@ -694,7 +694,7 @@ test("via settles only the mode's ask on its own Agent call: a deny or a rule's 
   await spawnCodex($, 'auto')
   const check = (tool_use_id: string, agentId = 'a1') => $.tool.check({ tool: 'Agent', input: {}, tool_use_id, agentId })
   expect((await check(`${CHILD_CALL}t1_1`)).decision).toBe('allow')
-  // Not via's own call, or not in a via agent's loop: the engine's verdict.
+  // Not fleet's own call, or not in a fleet agent's loop: the engine's verdict.
   expect((await check('toolu_model_1')).decision).toBe('ask')
   expect((await check(`${CHILD_CALL}t1_1`, 'x1')).decision).toBe('ask')
   verdict = { decision: 'deny' }
@@ -732,15 +732,15 @@ test("an answer said before the run's last call is said again in the last step",
   expect(after.join('')).toBe('I need access to rex.\n\n— answered by codex, gpt-6.1-sol')
 })
 
-// Found only through agent.list (spawned before via loaded, evicted, or a store that did not answer): its
+// Found only through agent.list (spawned before fleet loaded, evicted, or a store that did not answer): its
 // spawn's mode is unknown, so it runs read-only, never with more than the person gave; nothing is stored
 // over the real record.
-test('an agent via has no record of runs read-only, and its made-up record is never stored', async ($, on) => {
+test('an agent fleet has no record of runs read-only, and its made-up record is never stored', async ($, on) => {
   const spawns: Spawn[] = []
   mock.env(on, ENV)
   codexReady(on)
   const store = agentStore(on)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:codex', status: 'running' }] }))
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('session.messages', () => ({ value: [] }))
   on('fs.write', () => ({ value: undefined }))
@@ -756,17 +756,17 @@ test('an agent via has no record of runs read-only, and its made-up record is ne
   expect(store.record('a1')).toBeUndefined()
 })
 
-test('a refusal for an agent via has no record of says why it runs read-only, not to leave plan mode', async ($, on) => {
+test('a refusal for an agent fleet has no record of says why it runs read-only, not to leave plan mode', async ($, on) => {
   mock.env(on, ENV)
   node(on)
   agentStore(on)
   // A project .codex folder makes codex refuse a read-only run.
   on('fs.stat', () => ({ value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: '/work/.codex' } }))
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:codex', status: 'running' }] }))
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('session.messages', () => ({ value: [] }))
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
-  expect(result.answer).toContain('via has no record of the permission mode this agent was spawned with')
+  expect(result.answer).toContain('fleet has no record of the permission mode this agent was spawned with')
   expect(result.answer).not.toContain('plan mode')
 })

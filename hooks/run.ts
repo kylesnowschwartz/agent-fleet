@@ -15,7 +15,7 @@ import { StepWriter } from './writer'
 const ANSI = /\u001b\[[0-9;]*m/g
 const MISSING_MODEL = /refused model|model.*not found|not found.*model|unknown model|invalid model|no such model|model.*does not exist/i
 export const notActive = (name: string) =>
-  `The via plugin did not run this task, so ${name} did not answer it. Check the plugin is loaded in /plugin and restart Claude Code.`
+  `The fleet plugin did not run this task, so ${name} did not answer it. Check the plugin is loaded in /plugin and restart Claude Code.`
 export const cutOff = (name: string) =>
   `This ${name} run was cut off before it answered, as happens when the session is sent to the background. Send the task again to run it.`
 export const notActivePrompt = (name: string) =>
@@ -67,7 +67,7 @@ const usageOf = (s: RunState, adapter: Adapter): TurnUsage => ({
 })
 
 // Calls announced and not reported done: an interrupt or the run's end closes them as failed, or their rows
-// would stay running and via's tool.call hook would wait on them.
+// would stay running and fleet's tool.call hook would wait on them.
 function closeOpen(s: RunState, why: string): Mark[] {
   const marks = [...s.open].map((id): Mark => ({ kind: 'call-end', id, output: why, failed: true }))
   s.open.clear()
@@ -162,7 +162,7 @@ export async function* run(
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
   const row = async (text: string) => {
     if (!home) return
-    await $.fs.write(`${home}/.claude/via/rows/${agentId}.jsonl`, text).catch(() => {})
+    await $.fs.write(`${home}/.claude/agent-fleet/rows/${agentId}.jsonl`, text).catch(() => {})
   }
   const description = stepOf(w.records.get(agentId)?.description ?? '')
   const named = description ? `${description} · ` : ''
@@ -228,7 +228,7 @@ export async function* run(
         s.touched = false
         const activity = w.activity.get(agentId)
         if (activity !== undefined) {
-          const content = `via:${adapter.name} · ${named}▸ ${activity.step} · ${activity.tools} ${activity.tools === 1 ? 'step' : 'steps'}`
+          const content = `fleet:${adapter.name} · ${named}▸ ${activity.step} · ${activity.tools} ${activity.tools === 1 ? 'step' : 'steps'}`
           await row(`${JSON.stringify({ id: agentId, content })}\n`)
         }
       }

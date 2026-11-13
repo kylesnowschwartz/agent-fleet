@@ -38,8 +38,8 @@ export type Steps = {
 }
 
 // The Agent calls a step makes for a harness's subagents: approved without the mode's classifier, which
-// judges only a model's own calls, and their nested agents run as via's.
-export const CHILD_CALL = 'toolu_via_child_'
+// judges only a model's own calls, and their nested agents run as fleet's.
+export const CHILD_CALL = 'toolu_fleet_child_'
 
 // What a run ended early answers its next step: an aborted run's end of turn, as drive's own.
 function ended(turnId: string): TurnStepResult {

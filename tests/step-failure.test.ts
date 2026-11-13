@@ -3,7 +3,7 @@ import { agentStore, NODE, run, runTurn, STEP } from './helpers'
 
 type On = Parameters<TestBody>[1]
 
-// What the engine does when via's turn.step hook is skipped: the request goes to the model.
+// What the engine does when fleet's turn.step hook is skipped: the request goes to the model.
 function fallback(on: On) {
   let requests = 0
   on('turn.step', async function* (_, e) {
@@ -45,8 +45,8 @@ async function nestedChild(
   mock.env(on, { HOME: '/home/u' })
   // The record the parent's spawn left.
   const store = agentStore(on, { a1: { harness: 'codex' } })
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'parent', type: 'via:codex', status: 'running' }] }))
-  // A refused transcript read throws inside via's step: any throw there does the same.
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'parent', type: 'fleet:codex', status: 'running' }] }))
+  // A refused transcript read throws inside fleet's step: any throw there does the same.
   on('session.messages', (_, e) => (refused === 'transcript' && e.agentId === 'n1' ? { deny: 'transcript unavailable' } : { value: [] }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('agent.spawn', (_, e) => ({ agentId: 'n1', model: e.model ?? 'codex' }))
@@ -83,7 +83,7 @@ async function nestedChild(
   expect(tool?.kind === 'tool' && tool.name).toBe('Agent')
   await $.agent.spawn({
     tool_use_id: tool?.kind === 'tool' ? tool.id : '',
-    subagentType: 'via:codex',
+    subagentType: 'fleet:codex',
     prompt: 'List acp',
     description: 'List acp',
     provider: { plugin: 'engine', tier: 'core' },
@@ -114,10 +114,10 @@ test('a failed nested child keeps its partial text and ends with the failure, ne
   expect(child.requests()).toBe(0)
 })
 
-test("a nested step whose hook throws ends in via, never as a model request with the harness's model", async ($, on) => {
+test("a nested step whose hook throws ends in fleet, never as a model request with the harness's model", async ($, on) => {
   const child = await nestedChild($, on, undefined, 'transcript')
   const { result } = await run($, { ...STEP, turnId: 'nested', agentId: 'n1' })
-  expect(result.answer).toBe('The codex subagent failed: via could not render its next step.')
+  expect(result.answer).toBe('The codex subagent failed: fleet could not render its next step.')
   expect(result.stopReason).toBe('end_turn')
   expect(result.toolUses).toEqual([])
   expect(child.requests()).toBe(0)
@@ -131,7 +131,7 @@ test('a step whose hook throws says why in the log, not only in the answer', asy
   })
   const child = await nestedChild($, on, undefined, 'transcript')
   await run($, { ...STEP, turnId: 'nested', agentId: 'n1' })
-  expect(logged.some((line) => line.includes("via's step for codex failed") && line.includes('transcript unavailable'))).toBe(true)
+  expect(logged.some((line) => line.includes("fleet's step for codex failed") && line.includes('transcript unavailable'))).toBe(true)
   expect(child.requests()).toBe(0)
 })
 
@@ -205,7 +205,7 @@ test('an auto-mode nested agent never handed back hands its saved answer back in
 test('a nested agent whose step failed is saved as failed, not left to read as cut off', async ($, on) => {
   const child = await nestedChild($, on, undefined, 'transcript')
   await run($, { ...STEP, turnId: 'nested', agentId: 'n1' })
-  expect(child.store.record('n1')?.report).toBe('The codex subagent failed: via could not render its next step.')
+  expect(child.store.record('n1')?.report).toBe('The codex subagent failed: fleet could not render its next step.')
 })
 
 test("an auto-mode nested agent's handback is marked done once it hands back, for a new process to see", async ($, on) => {

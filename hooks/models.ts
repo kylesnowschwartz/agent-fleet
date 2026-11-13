@@ -3,7 +3,7 @@ import type { Adapter } from './adapter'
 import { isModel } from './prompt'
 
 // Each harness's own list, kept across sessions: a description names a model this person's harness
-// offers, never one written into via that their account may not reach. Read at session start from the
+// offers, never one written into fleet that their account may not reach. Read at session start from the
 // last refresh, since listing can take seconds and descriptions are fixed when the agent registers.
 const key = (adapter: Pick<Adapter, 'name'>) => `models.${adapter.name}`
 

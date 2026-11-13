@@ -5,7 +5,7 @@ export type Choice = {
 }
 declare module 'claude-code' {
   interface EngineInterface {
-    viaSteps: { wait: (input: { agentId: string; turnId: string }) => Promise<void> }
-    viaChildren: { wait: (input: { key: string }) => Promise<void> }
+    fleetSteps: { wait: (input: { agentId: string; turnId: string }) => Promise<void> }
+    fleetChildren: { wait: (input: { key: string }) => Promise<void> }
   }
 }

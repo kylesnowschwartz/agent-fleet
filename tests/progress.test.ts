@@ -10,13 +10,13 @@ const START = { relay: 'session', sessionId: SID }
 const TOOL = { relay: 'interrupted' }
 const END = done()[0]
 const TEXT = say('m1', 'done')
-const ROW = '/home/u/.claude/via/rows/a1.jsonl'
+const ROW = '/home/u/.claude/agent-fleet/rows/a1.jsonl'
 const rows = (writes: Write[]) => writes.filter((write) => write.path === ROW).map((write) => write.text)
 
 async function spawn($: Parameters<typeof run>[0], description: string) {
   await $.agent.spawn({
     tool_use_id: 'toolu_spawn',
-    subagentType: 'via:codex',
+    subagentType: 'fleet:codex',
     prompt: 'run the tests',
     description,
     provider: { plugin: 'engine', tier: 'core' },
@@ -26,7 +26,7 @@ async function spawn($: Parameters<typeof run>[0], description: string) {
   })
 }
 
-test('a running via agent writes its latest step to its agent-panel row', async ($, on) => {
+test('a running fleet agent writes its latest step to its agent-panel row', async ($, on) => {
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
@@ -37,13 +37,13 @@ test('a running via agent writes its latest step to its agent-panel row', async 
   const pending = run($)
   await clock.settle()
   expect(writes.filter((write) => write.path === ROW).at(-1)?.text).toBe(
-    `${JSON.stringify({ id: 'a1', content: 'via:codex · run the tests · ▸ interrupted · 1 step' })}\n`,
+    `${JSON.stringify({ id: 'a1', content: 'fleet:codex · run the tests · ▸ interrupted · 1 step' })}\n`,
   )
   release()
   await pending
 })
 
-test('a finished via agent clears its agent-panel row', async ($, on) => {
+test('a finished fleet agent clears its agent-panel row', async ($, on) => {
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
@@ -69,7 +69,7 @@ test('a description with escape sequences reaches the row without control charac
   const pending = run($)
   await clock.settle()
   const content = (JSON.parse(writes.filter((write) => write.path === ROW).at(-1)?.text ?? '""') as { content: string }).content
-  expect(content).toBe('via:codex · run[2J tests · ▸ interrupted · 1 step')
+  expect(content).toBe('fleet:codex · run[2J tests · ▸ interrupted · 1 step')
   expect(content).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/)
   release()
   await pending
@@ -166,7 +166,7 @@ test('an empty description leaves out its agent-panel row segment', async ($, on
   const pending = run($)
   await clock.settle()
   const row = writes.filter((write) => write.path === ROW).at(-1)?.text ?? ''
-  expect((JSON.parse(row) as { content: string }).content).toBe('via:codex · ▸ interrupted · 1 step')
+  expect((JSON.parse(row) as { content: string }).content).toBe('fleet:codex · ▸ interrupted · 1 step')
   release()
   await pending
 })
@@ -183,7 +183,7 @@ test('with no home folder no agent-panel row is written', async ($, on) => {
   await clock.settle()
   release()
   await pending
-  expect(writes.some((write) => write.path.includes('/.claude/via/rows/'))).toBe(false)
+  expect(writes.some((write) => write.path.includes('/.claude/agent-fleet/rows/'))).toBe(false)
 })
 
 test('a step drops control characters, so a harness tool name cannot send escape sequences to the terminal', () => {
@@ -192,7 +192,7 @@ test('a step drops control characters, so a harness tool name cannot send escape
 
 const call = (over: Partial<Parameters<typeof drawCall>[0]>): Parameters<typeof drawCall>[0] => ({
   tool_use_id: 't',
-  tool: 'mcp__plugin_via_step__step',
+  tool: 'mcp__plugin_fleet_step__step',
   input: { kind: 'execute', title: 'npm test' },
   isRunning: false,
   isErrored: false,
@@ -263,7 +263,7 @@ test('a call that names a file links its title to it', () => {
 
 const group = (kinds: unknown[], isActive = false): Parameters<typeof drawGroup>[0] => ({
   calls: kinds.map((kind) => ({
-    tool: 'mcp__plugin_via_step__step',
+    tool: 'mcp__plugin_fleet_step__step',
     input: { kind, title: 'x' },
     isRunning: false,
     isErrored: false,

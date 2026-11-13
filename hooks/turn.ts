@@ -16,7 +16,7 @@ type StepHook = StreamHook<'turn.step'>
 type Engine = Parameters<StepHook>[0]
 type Step = Parameters<StepHook>[1]
 
-// Which harness runs an agent, from its record; else from agent.list, for an agent spawned before via loaded.
+// Which harness runs an agent, from its record; else from agent.list, for an agent spawned before fleet loaded.
 // The record comes first: the new process of a session sent to the background resumes the agent as
 // general-purpose, and its step would go to Claude under the harness's model name.
 export async function adapterOf(w: World, $: Engine, agentId: string): Promise<Adapter | undefined> {
@@ -116,7 +116,7 @@ async function* nestedStep(
     const handback = await handbackOf($, agentId, record)
     job = {
       turnId: e.turnId,
-      gen: childRun(w, agentId, adapter.name, e, abort.signal, handback, (key) => $.viaChildren.wait({ key })),
+      gen: childRun(w, agentId, adapter.name, e, abort.signal, handback, (key) => $.fleetChildren.wait({ key })),
       held: [],
       outputs: new Map(),
       abort,
@@ -136,10 +136,10 @@ async function* nestedStep(
 
 // A step's wait for its run's next chunk: the engine's bounded wait, see waitStep.
 function joining($: Engine, agentId: string, turnId: string): () => Promise<void> {
-  return () => $.viaSteps.wait({ agentId, turnId })
+  return () => $.fleetSteps.wait({ agentId, turnId })
 }
 
-// A run outlives the step that started it: each harness tool call ends a step with a call to via's
+// A run outlives the step that started it: each harness tool call ends a step with a call to fleet's
 // tool, whose tool.call hook reads the run on until the harness finishes that call (answerCall), and
 // the next step reads on from there. Whichever hook reads the run lends it its abort signal.
 export async function* turnStep(w: World, $: Engine, e: Step, next: Parameters<StepHook>[2]) {
@@ -203,7 +203,7 @@ async function* begin(
   const mode = record.mode as Mode
   // An agent with no record runs read-only (adapterOf): its refusals say so, not that the person chose it.
   const anyway = record.rebuilt
-    ? `via has no record of the permission mode this agent was spawned with, so it runs read-only. Start a new agent to run it with your current mode.`
+    ? `fleet has no record of the permission mode this agent was spawned with, so it runs read-only. Start a new agent to run it with your current mode.`
     : 'To run it anyway, start a new agent without `tools: read`, outside plan mode; or ask a harness that can enforce read-only.'
   // Plan mode is read-only whatever tools line the prompt carries.
   const chosen: Choice = mode === 'plan' ? { ...merged, tools: adapter.tools[0] } : merged

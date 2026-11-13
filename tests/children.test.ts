@@ -88,14 +88,14 @@ async function drain(gen: AsyncGenerator<TurnStepChunk | Mark, TurnStepResult>) 
 
 test("a subagent's first event spawns its nested agent once, and its nested agent shows its rows then its signed answer", async () => {
   const w = world()
-  expect(route(w, 'a1', 'via:codex', { k: 'child', id: 'c', parent: 'root', title: 'List acp' })).toEqual([
-    { kind: 'spawn', child: 'a1/c#1', type: 'via:codex', title: 'List acp' },
+  expect(route(w, 'a1', 'fleet:codex', { k: 'child', id: 'c', parent: 'root', title: 'List acp' })).toEqual([
+    { kind: 'spawn', child: 'a1/c#1', type: 'fleet:codex', title: 'List acp' },
   ])
-  expect(route(w, 'a1', 'via:codex', of('c', { k: 'model', name: 'gpt-6-luna' }))).toEqual([])
-  route(w, 'a1', 'via:codex', of('c', { k: 'call', id: 'x', kind: 'read', title: 'List files' }))
-  route(w, 'a1', 'via:codex', of('c', { k: 'called', id: 'x', output: 'steps.ts', failed: false }))
-  route(w, 'a1', 'via:codex', of('c', { k: 'text', t: 'steps.ts' }))
-  route(w, 'a1', 'via:codex', { k: 'child', id: 'c', parent: 'root', state: 'idle' })
+  expect(route(w, 'a1', 'fleet:codex', of('c', { k: 'model', name: 'gpt-6-luna' }))).toEqual([])
+  route(w, 'a1', 'fleet:codex', of('c', { k: 'call', id: 'x', kind: 'read', title: 'List files' }))
+  route(w, 'a1', 'fleet:codex', of('c', { k: 'called', id: 'x', output: 'steps.ts', failed: false }))
+  route(w, 'a1', 'fleet:codex', of('c', { k: 'text', t: 'steps.ts' }))
+  route(w, 'a1', 'fleet:codex', { k: 'child', id: 'c', parent: 'root', state: 'idle' })
   w.nested.set('n1', 'a1/c#1')
   const { out, result } = await drain(
     childRun(w, 'n1', 'codex', { turnId: 't1', index: 0 }, new AbortController().signal, false, () => new Promise(() => {})),
@@ -107,29 +107,29 @@ test("a subagent's first event spawns its nested agent once, and its nested agen
   expect(result.answer).toBe('steps.ts\n\n— answered by codex subagent, gpt-6-luna')
   // Seen live 2026-10-28: codex-acp clears the child's cancel capability after it goes idle. A patch
   // is not a new child; only the parent's end lets the child go.
-  expect(route(w, 'a1', 'via:codex', { k: 'child', id: 'c', parent: 'root' })).toEqual([])
-  expect(route(w, 'a1', 'via:codex', of('c', { k: 'model', name: 'gpt-6-luna' }))).toEqual([])
+  expect(route(w, 'a1', 'fleet:codex', { k: 'child', id: 'c', parent: 'root' })).toEqual([])
+  expect(route(w, 'a1', 'fleet:codex', of('c', { k: 'model', name: 'gpt-6-luna' }))).toEqual([])
   closeChildren(w, 'a1')
   expect(w.channels.size).toBe(0)
 })
 
 test('work after a subagent went idle is a new nested agent with the same title', () => {
   const w = world()
-  route(w, 'a1', 'via:codex', { k: 'child', id: 'c', parent: 'root', title: 'List acp' })
-  route(w, 'a1', 'via:codex', { k: 'child', id: 'c', parent: 'root', state: 'idle' })
-  expect(route(w, 'a1', 'via:codex', { k: 'child', id: 'c', parent: 'root', state: 'running' })).toEqual([
-    { kind: 'spawn', child: 'a1/c#2', type: 'via:codex', title: 'List acp' },
+  route(w, 'a1', 'fleet:codex', { k: 'child', id: 'c', parent: 'root', title: 'List acp' })
+  route(w, 'a1', 'fleet:codex', { k: 'child', id: 'c', parent: 'root', state: 'idle' })
+  expect(route(w, 'a1', 'fleet:codex', { k: 'child', id: 'c', parent: 'root', state: 'running' })).toEqual([
+    { kind: 'spawn', child: 'a1/c#2', type: 'fleet:codex', title: 'List acp' },
   ])
   // Found by review: each assignment keeps its own queue, so two nested agents never split one.
-  route(w, 'a1', 'via:codex', of('c', { k: 'text', t: 'second' }))
+  route(w, 'a1', 'fleet:codex', of('c', { k: 'text', t: 'second' }))
   expect(w.channels.get('a1/c#1')?.queue).toEqual([{ k: 'end' }])
   expect(w.channels.get('a1/c#2')?.queue).toEqual([{ k: 'text', t: 'second' }])
 })
 
 test("a subagent with no announcement (codex-acp 2.3.0's own form) still gets a nested agent, ended by its parent's run", async () => {
   const w = world()
-  expect(route(w, 'a1', 'via:codex', of('c', { k: 'text', t: 'done' }))).toEqual([
-    { kind: 'spawn', child: 'a1/c#1', type: 'via:codex', title: 'subagent' },
+  expect(route(w, 'a1', 'fleet:codex', of('c', { k: 'text', t: 'done' }))).toEqual([
+    { kind: 'spawn', child: 'a1/c#1', type: 'fleet:codex', title: 'subagent' },
   ])
   // The parent's run ends before the nested agent's first step: its queue waits for it.
   closeChildren(w, 'a1')
@@ -143,23 +143,23 @@ test("a subagent with no announcement (codex-acp 2.3.0's own form) still gets a 
 
 test("a subagent's own subagent is spawned by its nested agent, not the run's", async () => {
   const w = world()
-  route(w, 'a1', 'via:codex', { k: 'child', id: 'c', parent: 'root', title: 'outer' })
-  expect(route(w, 'a1', 'via:codex', { k: 'child', id: 'g', parent: 'c', title: 'inner' })).toEqual([])
-  route(w, 'a1', 'via:codex', { k: 'child', id: 'c', parent: 'root', state: 'idle' })
+  route(w, 'a1', 'fleet:codex', { k: 'child', id: 'c', parent: 'root', title: 'outer' })
+  expect(route(w, 'a1', 'fleet:codex', { k: 'child', id: 'g', parent: 'c', title: 'inner' })).toEqual([])
+  route(w, 'a1', 'fleet:codex', { k: 'child', id: 'c', parent: 'root', state: 'idle' })
   w.nested.set('n1', 'a1/c#1')
   const { out } = await drain(
     childRun(w, 'n1', 'codex', { turnId: 't1', index: 0 }, new AbortController().signal, false, () => new Promise(() => {})),
   )
-  expect(out.filter((c) => c.kind === 'spawn')).toEqual([{ kind: 'spawn', child: 'a1/g#1', type: 'via:codex', title: 'inner' }])
+  expect(out.filter((c) => c.kind === 'spawn')).toEqual([{ kind: 'spawn', child: 'a1/g#1', type: 'fleet:codex', title: 'inner' }])
 })
 
 test('a spawn mark ends the step with an Agent call in the background, remembered for its spawn', async () => {
   const gen = (async function* (): AsyncGenerator<TurnStepChunk | Mark, TurnStepResult> {
-    yield { kind: 'spawn', child: 'a1/c#1', type: 'via:codex', title: 'List acp' }
+    yield { kind: 'spawn', child: 'a1/c#1', type: 'fleet:codex', title: 'List acp' }
     return { turnId: 't1', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: null }
   })()
   const job: Job = { turnId: 't1', gen, held: [], outputs: new Map(), abort: new AbortController(), count: 0 }
-  const w = { tool: 'mcp__plugin_via_step__step', jobs: new Map([['a1', job]]), calls: new Map(), spawns: new Map<string, string>() }
+  const w = { tool: 'mcp__plugin_fleet_step__step', jobs: new Map([['a1', job]]), calls: new Map(), spawns: new Map<string, string>() }
   const step = pump(w, job, { turnId: 't1', index: 0, agentId: 'a1' }, new AbortController().signal, () => new Promise(() => {}))
   const chunks: TurnStepChunk[] = []
   let r = await step.next()
@@ -167,7 +167,7 @@ test('a spawn mark ends the step with an Agent call in the background, remembere
     chunks.push(r.value)
     r = await step.next()
   }
-  const input = { description: 'List acp', prompt: 'List acp', subagent_type: 'via:codex', run_in_background: true }
+  const input = { description: 'List acp', prompt: 'List acp', subagent_type: 'fleet:codex', run_in_background: true }
   expect(r.value.toolUses).toEqual([{ name: 'Agent', input }])
   const tool = chunks.find((c) => c.kind === 'tool')
   expect(tool?.kind === 'tool' && tool.name).toBe('Agent')
@@ -176,7 +176,7 @@ test('a spawn mark ends the step with an Agent call in the background, remembere
   expect(w.spawns.get(id)).toBe('a1/c#1')
 })
 
-test("a nested agent's end or message to its via parent is a wake, and a prompt beside one still runs", () => {
+test("a nested agent's end or message to its fleet parent is a wake, and a prompt beside one still runs", () => {
   const nested = new Map([['n1', { key: 'a1/c#1' }]])
   // Captured 2026-10-28, trimmed: the notification of a nested agent's end, framed as Claude Code frames it.
   const ended = `[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation.\n\n<task-notification>\n<tool-use-id>${CHILD_CALL}t1_1</tool-use-id>\n<status>completed</status>\n</task-notification>`

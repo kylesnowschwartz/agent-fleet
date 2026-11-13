@@ -47,17 +47,17 @@ export async function relayReady(w: Installs, $: Engine, adapter: Adapter, lates
   )
   const version = await w.node
   if (!version || !nodeOk(version))
-    return `via needs Node 22.18 or later on PATH to run ${adapter.name}${version ? `, not ${version}` : ''}. Install a current Node LTS and restart Claude Code.`
+    return `fleet needs Node 22.18 or later on PATH to run ${adapter.name}${version ? `, not ${version}` : ''}. Install a current Node LTS and restart Claude Code.`
   const install = adapter.relay.install
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
   if (!home) return `${adapter.name} needs a home folder to install ${install.dir} into.`
-  const root = `${home}/.claude/via/acp`
+  const root = `${home}/.claude/agent-fleet/acp`
   const dir = `${root}/${latest ? 'latest' : install.dir}`
   const entry = `${dir}/${install.entry}`
   let installing = w.installs.get(dir)
   if (!installing) {
     installing = (async () => {
-      // In via's own folder, so a project's .npmrc never applies; no install scripts, and no harness binary:
+      // In fleet's own folder, so a project's .npmrc never applies; no install scripts, and no harness binary:
       // the adapter is pointed at the person's own CLI.
       const flags = ['--ignore-scripts', '--omit=optional', '--no-audit', '--no-fund']
       let argv: string[]

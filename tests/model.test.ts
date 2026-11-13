@@ -7,7 +7,7 @@ type On = Parameters<TestBody>[1]
 
 const SPAWN: AgentSpawnInput = {
   tool_use_id: 'toolu_spawn',
-  subagentType: 'via:codex',
+  subagentType: 'fleet:codex',
   prompt: 'go',
   description: 'd',
   provider: { plugin: 'engine', tier: 'core' },
@@ -25,13 +25,13 @@ function spawned(on: On): string[] {
   return models
 }
 
-test("a via agent's model is the one its prompt asks the harness for", async ($, on) => {
+test("a fleet agent's model is the one its prompt asks the harness for", async ($, on) => {
   const models = spawned(on)
   await $.agent.spawn({ ...SPAWN, prompt: 'model: gpt-6-luna\n\ngo' })
   expect(models).toEqual(['gpt-6-luna'])
 })
 
-test("with no model asked a via agent's model names the harness, not a Claude model", async ($, on) => {
+test("with no model asked a fleet agent's model names the harness, not a Claude model", async ($, on) => {
   const models = spawned(on)
   await $.agent.spawn(SPAWN)
   expect(models).toEqual(['codex'])
@@ -53,7 +53,7 @@ const ROWS = [
   row('assistant', 'a5'),
 ]
 
-test("a via agent's compaction drops old rows without a summarizer, from an assistant row", async ($, on) => {
+test("a fleet agent's compaction drops old rows without a summarizer, from an assistant row", async ($, on) => {
   spawned(on)
   let summarized = false
   on('session.compact', () => {
@@ -66,7 +66,7 @@ test("a via agent's compaction drops old rows without a summarizer, from an assi
   expect(result.messages?.map((m) => m.handle ?? m.role)).toEqual(['user', 'a3', 'u4', 'a5'])
 })
 
-test("a via agent's precompute is skipped", async ($, on) => {
+test("a fleet agent's precompute is skipped", async ($, on) => {
   spawned(on)
   await $.agent.spawn(SPAWN)
   const result = await $.session.compact({ trigger: 'precompute', agentId: 'a1', messages: ROWS })
@@ -118,7 +118,7 @@ function codexOnPath(on: On, store: Map<string, unknown>, listing: { exitCode: n
   const described: string[] = []
   on('agent.register', (_, e) => {
     described.push(e.description)
-    return { value: { agent: `via:${e.name}` } }
+    return { value: { agent: `fleet:${e.name}` } }
   })
   return { described, stored, cwds }
 }
@@ -215,7 +215,7 @@ const SWITCH = {
   pricing: 'default',
 } as const
 
-test("a switch to a gateway model undoes via's window, and a switch back raises it again", async ($, on) => {
+test("a switch to a gateway model undoes fleet's window, and a switch back raises it again", async ($, on) => {
   const writes = switched(on, '1000000000')
   await $.classic.PostModelSwitch({ ...SWITCH, to_model: 'gpt-6.1-sol' })
   await $.classic.PostModelSwitch({ ...SWITCH, to_model: 'claude-opus-5-5' })
