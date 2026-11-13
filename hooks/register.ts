@@ -142,6 +142,7 @@ export const register: Register = (on, options) => {
     timeoutMinutes: typeof asked === 'number' && Number.isFinite(asked) && asked > 0 ? asked : 30,
     turns: new Map(),
     seeds: new Map(),
+    starting: new Set(),
     records: new Map(),
     installs: new Map(),
     others: new Set(),
@@ -263,24 +264,35 @@ export const register: Register = (on, options) => {
     // A resume keeps what its agent started with; a workflow agent's description is the script's.
     const choice = adapter && !e.resume ? await choiceOf($, adapter, e.prompt, world.named.get(adapter.name)) : undefined
     const shown = choice && !e.workflow ? [choice.model, choice.thinking].filter(Boolean).join(' · ') : ''
-    const started = await next(
-      adapter && choice
-        ? { ...e, model: choice.model ?? adapter.name, ...(shown ? { description: `${e.description} · ${shown}` } : {}) }
-        : e,
-    )
-    if (started.agentId && adapter) {
-      world.seeds.set(started.agentId, e.prompt)
-      // agent.list may lag the first step, so the harness is learned at the spawn. mode: what the person
-      // allows Claude itself, which a harness maps to its own modes.
-      // A resume, or a teammate brought back, is the same agent: its session, choice and answer stay, and only
-      // the spawn's terms are new.
-      const terms = { harness: adapter.name, handback: handsBack(e), mode: e.permissionMode ?? 'default' }
-      const kept = await recordOf(world, $, started.agentId)
-      if (kept !== undefined && !kept.rebuilt)
-        await updateRecord(world, $, started.agentId, { ...terms, description: e.description || kept.description })
-      else await createRecord(world, $, started.agentId, { ...terms, description: e.description })
+    // The agent's first step can run before next returns: adapterOf waits for this record rather than guess.
+    let written = () => {}
+    const writing = new Promise<void>((resolve) => {
+      written = resolve
+    })
+    if (adapter) world.starting.add(writing)
+    try {
+      const started = await next(
+        adapter && choice
+          ? { ...e, model: choice.model ?? adapter.name, ...(shown ? { description: `${e.description} · ${shown}` } : {}) }
+          : e,
+      )
+      if (started.agentId && adapter) {
+        world.seeds.set(started.agentId, e.prompt)
+        // agent.list may lag the first step, so the harness is learned at the spawn. mode: what the person
+        // allows Claude itself, which a harness maps to its own modes.
+        // A resume, or a teammate brought back, is the same agent: its session, choice and answer stay, and only
+        // the spawn's terms are new.
+        const terms = { harness: adapter.name, handback: handsBack(e), mode: e.permissionMode ?? 'default' }
+        const kept = await recordOf(world, $, started.agentId)
+        if (kept !== undefined && !kept.rebuilt)
+          await updateRecord(world, $, started.agentId, { ...terms, description: e.description || kept.description })
+        else await createRecord(world, $, started.agentId, { ...terms, description: e.description })
+      }
+      return started
+    } finally {
+      world.starting.delete(writing)
+      written()
     }
-    return started
   })
 
   on('turn.start', async (_, e, next) => {

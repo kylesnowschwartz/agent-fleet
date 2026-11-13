@@ -24,6 +24,7 @@ export type World = Steps &
     turns: Map<string, Turn>
     seeds: Map<string, string> // a spawn's prompt, until its first turn starts
     others: Set<string> // agents that are not fleet's
+    starting: Set<Promise<void>> // fleet spawns whose record is not written yet
     inboxes: Map<string, Inbox>
     activity: Map<string, Activity>
   }

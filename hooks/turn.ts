@@ -1,4 +1,4 @@
-import type { EngineInterface, StreamHook, TurnStepChunk, TurnStepResult } from 'claude-code'
+import type { EngineInterface, StreamHook, Timer, TurnStepChunk, TurnStepResult } from 'claude-code'
 import type { Choice } from '../types'
 import { endJob, type Job, type Mark, pump } from './acp/steps'
 import type { Adapter, Mode } from './adapter'
@@ -35,6 +35,12 @@ export async function adapterOf(w: World, $: Engine, agentId: string): Promise<A
   const known = record ? w.adapters.get(record.harness) : undefined
   if (known) return known
   const agent = (await $.agent.list()).find((a) => a.id === agentId)
+  // A spawn hook still between starting the agent and writing its record: its record, not a guess.
+  if (agent !== undefined && w.starting.size > 0) {
+    await settled($, w.starting)
+    const written = w.records.get(agentId)
+    if (written) return w.adapters.get(written.harness)
+  }
   // Not listed yet: decide on a later step rather than caching a guess.
   if (agent === undefined) return undefined
   const [plugin, name = ''] = agent.type.split(':')
@@ -44,6 +50,17 @@ export async function adapterOf(w: World, $: Engine, agentId: string): Promise<A
   if (adapter) w.records.set(agentId, { harness: adapter.name, handback: false, mode: 'plan', rebuilt: true })
   else w.others.add(agentId)
   return adapter
+}
+
+// Waits for the spawns under way, at most SPAWN_WAIT_MS: a spawn that never returns leaves the guess.
+const SPAWN_WAIT_MS = 5000
+async function settled($: Engine, starting: ReadonlySet<Promise<void>>): Promise<void> {
+  let timer: Timer | undefined
+  const waited = new Promise<void>((resolve) => {
+    timer = $.clock.after(SPAWN_WAIT_MS, resolve)
+  })
+  await Promise.race([Promise.allSettled([...starting]), waited])
+  timer?.cancel()
 }
 
 // The spawn's terms, or the engine's handback reminder in the agent's conversation.

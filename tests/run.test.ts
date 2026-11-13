@@ -757,6 +757,33 @@ test('an agent fleet has no record of runs read-only, and its made-up record is 
   expect(store.record('a1')).toBeUndefined()
 })
 
+test("a background spawn's first step that runs before the spawn hook returns takes the spawn's mode, not read-only", async ($, on) => {
+  const spawns: Spawn[] = []
+  mock.env(on, ENV)
+  codexReady(on)
+  const store = agentStore(on)
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('session.messages', () => ({ value: [] }))
+  on('fs.write', () => ({ value: undefined }))
+  on('process.spawn', async function* (_, e) {
+    spawns.push({ argv: [...e.argv], input: e.input, env: e.env })
+    yield* split(lines)
+    return { value: { code: 0, signal: null } }
+  })
+  // Claude Code starts the agent's loop before the spawn resolves: its first step is already under way.
+  let first: Promise<{ result: TurnStepResult }> | undefined
+  on('agent.spawn', async () => {
+    await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'look around' })
+    first = run($)
+    return { model: 'haiku', agentId: 'a1' }
+  })
+  await spawnCodex($, 'auto')
+  const { result } = await (first as Promise<{ result: TurnStepResult }>)
+  expect(spawns[0]?.env?.RELAY_AGENT_MODE).not.toBe('read-only')
+  expect(store.record('a1')).toMatchObject({ harness: 'codex', mode: 'auto' })
+})
+
 test('a refusal for an agent fleet has no record of says why it runs read-only, not to leave plan mode', async ($, on) => {
   mock.env(on, ENV)
   node(on)
