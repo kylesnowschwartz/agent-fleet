@@ -4,6 +4,7 @@ import { relayEvents, sessionLost } from '../acp/events'
 import { isRecord } from '../acp/json'
 import { type AcpMode, type AcpSpec, acpMode, acpStart } from '../acp/spec'
 import type { Adapter, Mode } from '../adapter'
+import { plainGitWrite } from './git-writes'
 
 const THINKING = [
   'minimal',
@@ -118,6 +119,8 @@ export const codex = {
       ...(readOnly ? { env: guard } : {}),
     })
   },
+  // Its sandbox keeps .git read-only, so a worker committing its own work would ask twice per commit.
+  allowsUnasked: (ask) => ask.command !== undefined && plainGitWrite(ask.command),
   events: () => relayEvents(),
   failure: (_exit, stderr) =>
     sessionLost(stderr)

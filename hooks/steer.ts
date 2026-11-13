@@ -144,6 +144,15 @@ export async function answerAsk(
   const optionId = picked !== undefined && choices.has(picked) ? (choices.get(picked) ?? null) : (deny?.optionId ?? null)
   if (inboxes.get(agentId) !== inbox) return
   answered(allow.some((o) => o.optionId === optionId))
+  await writeAnswer($, inbox, ask, optionId)
+}
+
+// A question the adapter allows without asking: its allow-once option, straight to the inbox.
+export async function allowUnasked($: Pick<EngineInterface, 'fs'>, inbox: Inbox, ask: Ask): Promise<void> {
+  await writeAnswer($, inbox, ask, ask.options.find((o) => o.kind === 'allow_once')?.optionId ?? null)
+}
+
+async function writeAnswer($: Pick<EngineInterface, 'fs'>, inbox: Inbox, ask: Ask, optionId: string | null): Promise<void> {
   inbox.lines = [...inbox.lines, JSON.stringify({ answer: ask.id, optionId })]
   await $.fs.write(inbox.path, inbox.lines.map((line) => `${line}\n`).join('')).catch(() => {})
 }

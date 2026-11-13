@@ -628,3 +628,47 @@ test("a request don't-ask mode denies is named in the answer", async ($, on) => 
   expect(spawns[0]?.env).toMatchObject({ RELAY_POLICY: 'deny' })
   expect(result.answer).toContain(`codex was denied permission to:\n- run \`${WRITE_OUTSIDE}\``)
 })
+
+test('a plain git add is allowed once without a dialog, and shown as a step of its own', async ($, on) => {
+  const writes: Write[] = []
+  const asked: string[] = []
+  arrange(on, [], { stdout: lines([...CAPTURED.slice(0, 3), askFor('g-1', 'git add sum.py'), ...CAPTURED.slice(10)]) }, { writes, asked })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { chunks, result } = await runTurn($)
+  const inbox = writes.filter((w) => w.path.endsWith('/inbox/codex-a1.jsonl')).flatMap((w) => w.text.split('\n'))
+  expect(inbox).toContain(JSON.stringify({ answer: 'g-1', optionId: 'approved' }))
+  expect(asked).toEqual([])
+  expect(chunks.some((c) => c.kind === 'input' && JSON.parse(c.json).title === 'Allowed without asking: run `git add sum.py`')).toBe(true)
+  expect(result.answer).toBe('REDIRECTED\n\n— answered by codex, gpt-6.1-sol')
+})
+
+test('a git push still reaches the dialog', async ($, on) => {
+  const writes: Write[] = []
+  const asked: string[] = []
+  arrange(
+    on,
+    [],
+    { stdout: lines([...CAPTURED.slice(0, 3), askFor('g-1', 'git push'), ...CAPTURED.slice(10)]) },
+    { writes, asked, answer: 'No' },
+  )
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await runTurn($)
+  expect(asked[0]).toBe('codex wants to run `git push`. Allow it?')
+  const inbox = writes.filter((w) => w.path.endsWith('/inbox/codex-a1.jsonl')).flatMap((w) => w.text.split('\n'))
+  expect(inbox).toContain(JSON.stringify({ answer: 'g-1', optionId: 'abort' }))
+  expect(result.answer).toContain('codex was denied permission to:\n- run `git push`')
+})
+
+test("a git add that don't-ask mode denies stays denied", async ($, on) => {
+  const asked: string[] = []
+  arrange(
+    on,
+    [],
+    { stdout: lines([...CAPTURED.slice(0, 3), DENIED_BY_POLICY('p-1', 'git add sum.py'), ...CAPTURED.slice(10)]) },
+    { mode: 'dontAsk', asked },
+  )
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await runTurn($)
+  expect(asked).toEqual([])
+  expect(result.answer).toContain('codex was denied permission to:\n- run `git add sum.py`')
+})

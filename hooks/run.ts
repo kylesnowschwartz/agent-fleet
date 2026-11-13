@@ -8,7 +8,7 @@ import { stepOf } from './progress'
 import { nearestModels } from './prompt'
 import { finish, type Totals } from './report'
 import type { Inbox } from './steer'
-import { answerAsk, closeInbox, requestOf, undeliveredSteers } from './steer'
+import { allowUnasked, answerAsk, closeInbox, requestOf, undeliveredSteers } from './steer'
 import type { World } from './world'
 import { StepWriter } from './writer'
 
@@ -51,6 +51,7 @@ type RunState = {
   readonly compacting: Set<string>
   compacted: boolean // a /compact prompt that compacted and said nothing has the compaction as its answer
   readonly asks: Ask[]
+  readonly allowed: Ask[] // allowed by the adapter without asking, answer not yet written
   readonly unanswered: Map<string, string> // asked and not yet answered, by ask id: a run that ends first was denied them
   readonly denied: string[]
   readonly open: Set<string> // calls announced and not yet reported done
@@ -100,10 +101,21 @@ function take(s: RunState, c: Context, event: Norm): (TurnStepChunk | Mark)[] {
       // The harness ran the interrupt itself: nothing for the core to rerun or call undelivered.
       if (c.inbox) c.inbox.interrupt = undefined
       return closeOpen(s, 'interrupted')
-    case 'ask':
-      s.asks.push(event.ask)
-      s.unanswered.set(event.ask.id, requestOf(event.ask))
+    case 'ask': {
+      const { ask } = event
+      if (c.inbox && ask.options.some((o) => o.kind === 'allow_once') && c.adapter.allowsUnasked?.(ask)) {
+        s.allowed.push(ask)
+        // A step of its own, so the person sees what fleet allowed for them.
+        const id = `allowed-${ask.id}`
+        return [
+          s.writer.call(id, { kind: 'execute', title: `Allowed without asking: ${requestOf(ask)}` }, usageOf(s, c.adapter)),
+          { kind: 'call-end', id, output: 'fleet allowed this once without asking you.', failed: false },
+        ]
+      }
+      s.asks.push(ask)
+      s.unanswered.set(ask.id, requestOf(ask))
       return []
+    }
     case 'denied':
       s.denied.push(requestOf(event.ask))
       return []
@@ -183,6 +195,7 @@ export async function* run(
     compacting: new Set(),
     compacted: false,
     asks: [],
+    allowed: [],
     unanswered: new Map(),
     denied: [],
     open: new Set(),
@@ -231,6 +244,7 @@ export async function* run(
       buffer = lines.pop() ?? ''
       for (const line of lines) yield* takeLine(line)
       // Asked without waiting: Esc, the time limit and an interrupt still reach the harness meanwhile.
+      while (s.allowed.length > 0 && inbox !== undefined) await allowUnasked($, inbox, s.allowed.shift() as Ask)
       while (s.asks.length > 0) {
         const ask = s.asks.shift() as Ask
         void answerAsk($, w.inboxes, agentId, inbox, ask, adapter.name, (allowed) => {

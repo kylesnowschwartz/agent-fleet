@@ -3,7 +3,7 @@ import type { Choice } from '../types'
 
 export type { Ask, Mode, Norm, Usage } from './acp/norm'
 
-import type { Mode, Norm } from './acp/norm'
+import type { Ask, Mode, Norm } from './acp/norm'
 
 export type Adapter = {
   readonly name: string
@@ -45,6 +45,8 @@ export type Adapter = {
     mode: Mode
     installed?: string
   }): ProcessSpawnRequest
+  // A permission question fleet allows once itself, without asking the person; without it every question is asked.
+  allowsUnasked?(ask: Ask): boolean
   // A parser per run: message boundaries can depend on earlier lines, and session is what the run asked to resume.
   events(session: string | undefined): (line: string) => Norm[]
   // A known failure in plain words; sessionLost forgets the saved session so the next message starts fresh.
