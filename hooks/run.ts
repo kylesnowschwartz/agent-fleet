@@ -174,7 +174,7 @@ function take(s: RunState, c: Context, event: Norm): (TurnStepChunk | Mark)[] {
 export async function* run(
   w: World,
   adapter: Adapter,
-  $: Pick<EngineInterface, 'process' | 'clock' | 'plugin' | 'fs' | 'env' | 'ui' | 'session'>,
+  $: Pick<EngineInterface, 'process' | 'clock' | 'plugin' | 'fs' | 'env' | 'ui'>,
   { agentId, choice, prompt, signal, inbox, session, block = 0, guard, mode, installed, models = [], save }: RunInput,
 ): AsyncGenerator<TurnStepChunk | Mark, RunResult> {
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
@@ -216,24 +216,7 @@ export async function* run(
   }
   const c: Context = { w, agentId, adapter, type: `${$.plugin.name}:${adapter.name}`, ...(inbox ? { inbox } : {}) }
   const parse = adapter.events(session)
-  const takeLine = (line: string) =>
-    parse(line).flatMap((event) => {
-      if (event.k === 'session' && event.id !== session && home) {
-        session = event.id
-        void (async () => {
-          const content = {
-            agentId,
-            harness: adapter.name,
-            session: event.id,
-            cwd: await $.session.cwd(),
-            ...(s.answeredBy || choice.model ? { model: s.answeredBy || choice.model } : {}),
-            updatedAt: new Date(await $.clock.now()).toISOString(),
-          }
-          await $.fs.write(`${home}/.claude/agent-fleet/sessions/${agentId}.json`, JSON.stringify(content))
-        })().catch(() => {})
-      }
-      return take(s, c, event)
-    })
+  const takeLine = (line: string) => parse(line).flatMap((event) => take(s, c, event))
   let buffer = ''
   let stderr = ''
   let failure = ''
