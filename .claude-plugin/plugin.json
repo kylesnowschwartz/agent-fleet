@@ -1,6 +1,6 @@
 {
   "name": "fleet",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "A Claude Code subagent type whose model steps run the Codex CLI, so agents show in Claude Code's agent list, stream live and take follow-ups.",
   "author": {
     "name": "Kyle Schwartz"
