@@ -17,6 +17,7 @@ A fleet agent runs another coding harness, such as the Codex CLI or pi, as a Cla
 | Commits | Commits its own work | Commits only when the brief tells it to |
 
 - A task that must run commands and change nothing goes to `fleet:codex` with `tools: read`.
+- A task that must run commands on one of pi's models needs a writable `fleet:pi` run, even when it changes nothing, such as a `gh` query. The brief says to change nothing, and to say in one line and stop if the worker has no shell.
 - A writable `fleet:pi` worker gets a brief that names every folder it may change, because nothing else limits it.
 
 ## Brief it fully
@@ -67,10 +68,12 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - The answer ends with the model that ran.
 - A refusal or a denied permission is stated in the hand-back.
 - A hand-back with no model at its end means no model ran.
+- A pi worker that reports only read, grep, find and ls ran read-only. When fleet chose that because it had no record of the mode the agent was spawned with, the answer ends with a sentence that says so; start a new agent for the task.
 
 ## When a worker does not start
 
 - **No credential for the provider.** A worker's harness reads its keys from two places: the harness's own stored sign-in (`/login` inside pi, `codex login`), which works in every folder, and the environment of the Claude Code session, which holds only what the folder Claude Code started in loads. A key that exists only in one project's environment is missing in a session started in another folder, so the same agent works in one session and fails in the next. Check whether the variable is set by name, never print its value, and tell the person; do not retry on the same provider.
+- **A key command fails.** A pi provider can take its key from a shell command in pi's `models.json`. When that command fails, the hand-back names the command and leaves out the command's own message, so run the command by hand to read the reason, such as an expired cloud sign-in.
 - **The agent type is not offered.** fleet registers an agent type only when its CLI is on PATH at session start.
 - **A named model is refused.** fleet reads the model file at session start, so a name added since then needs a restart.
 
