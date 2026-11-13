@@ -2,7 +2,7 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    "includes": ["hooks/**", "mcp/**", "tests/**", "relay/src/**", "relay/test/**", "types/**", "*.json", "relay/*.json"]
+    "includes": ["hooks/**", "mcp/**", "tests/**", "pi-extension/**", "relay/src/**", "relay/test/**", "types/**", "*.json", "relay/*.json"]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 140 },
   "javascript": {

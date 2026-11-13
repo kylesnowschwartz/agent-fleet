@@ -2,7 +2,7 @@
   "private": true,
   "packageManager": "pnpm@12.15.0",
   "scripts": {
-    "typecheck": "tsc -b . relay mcp",
+    "typecheck": "tsc -b . pi-extension relay mcp",
     "test": "claude plugin test . < /dev/null",
     "build:relay": "esbuild relay/src/relay.mts --bundle --platform=node --format=esm --target=node22 --legal-comments=inline --outfile=relay/relay.mjs --banner:js='// Built from relay/src/relay.mts by pnpm build:relay; do not edit.'",
     "lint": "biome ci .",
@@ -13,6 +13,7 @@
   "devDependencies": {
     "@agentclientprotocol/sdk": "2.6.0",
     "@biomejs/biome": "2.6.6",
+    "@earendil-works/pi-coding-agent": "1.5.2",
     "@openai/codex-sdk": "0.167.1",
     "@types/node": "26.6.6",
     "esbuild": "0.28.2",
