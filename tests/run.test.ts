@@ -754,6 +754,7 @@ test('an agent fleet has no record of runs read-only, and its made-up record is 
   const { result } = await run($)
   expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'read-only', RELAY_POLICY: 'deny' })
   expect(result.answer).toContain('all done')
+  expect(result.answer).toContain('fleet has no record of the permission mode this agent was spawned with, so it runs read-only.')
   expect(store.record('a1')).toBeUndefined()
 })
 
@@ -781,6 +782,7 @@ test("a background spawn's first step that runs before the spawn hook returns ta
   await spawnCodex($, 'auto')
   const { result } = await (first as Promise<{ result: TurnStepResult }>)
   expect(spawns[0]?.env?.RELAY_AGENT_MODE).not.toBe('read-only')
+  expect(result.answer).not.toContain('fleet has no record')
   expect(store.record('a1')).toMatchObject({ harness: 'codex', mode: 'auto' })
 })
 

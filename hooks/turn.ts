@@ -304,6 +304,7 @@ async function begin(
       mode,
       installed: ready.installed,
       guard,
+      notice: record.rebuilt ? anyway : undefined,
       signal: abort.signal,
     }),
   }
@@ -321,6 +322,7 @@ type Drive = {
   mode: Mode
   installed: string | undefined
   guard: Readonly<Record<string, string>> | undefined
+  notice: string | undefined // why fleet chose read-only when the person did not, said after the answer
   signal: AbortSignal
 }
 
@@ -360,7 +362,8 @@ async function* drive(w: World, $: EngineInterface, d: Drive): AsyncGenerator<Tu
   // The run has answered: a transcript that cannot be read must not cost the answer.
   const handback = await handbackOf($, agentId, record).catch(() => record.handback)
   turn.done = true
-  await updateRecord(w, $, agentId, { report: result.signed, handedBack: handback })
-  if (handback) return yield* deliver(adapter.name, e, result.block, result.signed, result.usage)
-  return yield* respond(e, [{ kind: 'stop', stopReason: 'end_turn', usage: result.usage }], result.signed)
+  const answer = d.notice ? `${result.signed}\n\n${d.notice}` : result.signed
+  await updateRecord(w, $, agentId, { report: answer, handedBack: handback })
+  if (handback) return yield* deliver(adapter.name, e, result.block, answer, result.usage)
+  return yield* respond(e, [{ kind: 'stop', stopReason: 'end_turn', usage: result.usage }], answer)
 }
