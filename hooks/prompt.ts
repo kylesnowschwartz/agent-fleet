@@ -124,6 +124,9 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[]): string 
   return lines.join('\n')
 }
 
+// The plugin's skill on briefing and checking a fleet agent: skills/delegate/SKILL.md.
+export const DELEGATE_SKILL = 'fleet:delegate'
+
 export function descriptionOf(adapter: HelpAdapter, models: readonly string[]): string {
   const top = models[0] ? [`\`model: ${models[0]}\``, '`tools: read`'] : ['`tools: read`']
   if (adapter.thinking.length > 0) top.push('`thinking: high`')
@@ -131,7 +134,10 @@ export function descriptionOf(adapter: HelpAdapter, models: readonly string[]): 
   const tiers = adapter.tiers
     ? ` A model line may give a tier instead, which picks the newest listed model of that tier; tiers are ${tierText(adapter)}.${adapter.tiers.default ? ` No model line: the newest listed ${adapter.tiers.default} model.` : ''}`
     : ''
-  return `${adapter.about} Top lines: ${top.join(' ')}.${tiers} \`fleet-help\` for more.${steer}`
+  const when =
+    ' Use it for work that benefits from a different model family, or to run coding slices in parallel without spending your own model.'
+  const skill = ` Load the \`${DELEGATE_SKILL}\` skill before starting the first fleet agent in a session.`
+  return `${adapter.about}${when}${skill} Top lines: ${top.join(' ')}.${tiers} \`fleet-help\` for more.${steer}`
 }
 
 // The offered models closest to one a harness refused, by shared name parts (deepseek, v4, free).

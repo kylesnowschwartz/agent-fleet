@@ -1,7 +1,7 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 
 import { codex } from '../hooks/adapters/codex'
-import { descriptionOf, helpOf, nearestModels, promptOf } from '../hooks/prompt'
+import { DELEGATE_SKILL, descriptionOf, helpOf, nearestModels, promptOf } from '../hooks/prompt'
 import { unwrapped } from '../hooks/register'
 import { agentStore, arrange, ENTRY, ENV, expectCodexSpawn, lines, NODE, ROOT, run, type Spawn, STEP, STUB, split } from './helpers'
 
@@ -265,6 +265,13 @@ test('help and description say codex steers mid-run and takes interrupt:', () =>
   expect(descriptionOf(codex, [])).toContain('steers it mid-run')
   expect(descriptionOf(codex, [])).toContain('`interrupt:`')
   expect(descriptionOf(codex, ['gpt-6-luna'])).toContain('`model: gpt-6-luna` `tools: read` `thinking: high`')
+})
+
+test('the description says when to delegate and points to the delegate skill', () => {
+  const description = descriptionOf(codex, [])
+  expect(description).toContain('a different model family')
+  expect(description).toContain(`Load the \`${DELEGATE_SKILL}\` skill before starting the first fleet agent`)
+  expect(DELEGATE_SKILL).toBe('fleet:delegate')
 })
 
 test('a model line starting with - is refused, so it can never be read as a flag', () => {
