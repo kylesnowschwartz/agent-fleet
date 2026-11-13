@@ -717,12 +717,24 @@ test(
   },
 )
 
-test('an auto-mode run with no codexAutoProfile works in the workspace sandbox', async ($, on) => {
+test(
+  'an auto-mode run with codexAutoProfile off works in the workspace sandbox',
+  { options: { codexAutoProfile: 'off' } },
+  async ($, on) => {
+    const spawns: Spawn[] = []
+    arrange(on, spawns, undefined, { mode: 'auto' })
+    await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+    await runTurn($)
+    expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write', RELAY_POLICY: 'ask' })
+  },
+)
+
+test('an auto-mode run with codexAutoProfile unset uses the default profile', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, undefined, { mode: 'auto' })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   await runTurn($)
-  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write', RELAY_POLICY: 'ask' })
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'permission-profile:workspace-auto', RELAY_POLICY: 'ask' })
 })
 
 test(

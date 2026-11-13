@@ -120,10 +120,13 @@ function handsBack(e: { permissionMode?: string; isTeammate?: boolean; workflow?
 
 // A profile name goes into codex's session mode id, so only these characters reach it.
 const PROFILE_NAME = /^[A-Za-z0-9_.:-]+$/
+const DEFAULT_PROFILE = 'workspace-auto'
 
 export const register: Register = (on, options) => {
   const asked = options.timeoutMinutes
-  const profile = typeof options.codexAutoProfile === 'string' ? options.codexAutoProfile.trim() : ''
+  // Unset is the default profile; off, or empty, keeps the dialog.
+  const set = typeof options.codexAutoProfile === 'string' ? options.codexAutoProfile.trim() : DEFAULT_PROFILE
+  const profile = set === 'off' ? '' : set
   const profileValid = PROFILE_NAME.test(profile)
   const world: World = {
     adapters: new Map<string, Adapter>(HARNESSES.map((adapter) => [adapter.name, adapter])),
