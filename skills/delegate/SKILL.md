@@ -76,6 +76,7 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - **A key command fails.** A pi provider can take its key from a shell command in pi's `models.json`. When that command fails, the hand-back names the command and leaves out the command's own message, so run the command by hand to read the reason, such as an expired cloud sign-in.
 - **The agent type is not offered.** fleet registers an agent type only when its CLI is on PATH at session start.
 - **A named model is refused.** fleet reads the model file at session start, so a name added since then needs a restart.
+- **A named model's id is not offered by the harness.** The model file holds literal ids, and a provider can retire one. The person runs `/fleet:models` to compare the file with each harness's live list.
 
 ## Permissions
 
