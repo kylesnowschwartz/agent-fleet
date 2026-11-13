@@ -47,17 +47,27 @@ Claude Code does not know a Codex model's context size and would stop the agent 
 
 ## Develop
 
+`package.json` pins pnpm 12.15.0. Where corepack's pnpm shim fails, `npx -y pnpm@12.15.0 <script>` runs the same version.
+
 ```
 pnpm install
-pnpm typecheck   # needs the mod typings in .claude-plugin/types/
-pnpm lint
-pnpm test        # claude plugin test .
-pnpm test:relay
-pnpm test:mcp
-pnpm validate    # claude plugin validate --strict . ; run it without node_modules
+pnpm typecheck   # needs Claude Code's mod typings in .claude-plugin/types/
+pnpm lint        # Biome: format and lint
+pnpm test        # claude plugin test . ; give it a throwaway HOME
+pnpm test:relay  # the relay against a fake ACP agent
+pnpm test:mcp    # the step server
 ```
 
-`relay/relay.mjs` is a committed bundle: run `pnpm build:relay` after changing `relay/src/`, and commit the result. See [CONTRIBUTING.md](CONTRIBUTING.md) for how the parts fit.
+The typings in `.claude-plugin/types/` are ignored by Git; Claude Code's `plugin-authoring` skill writes them for the running build. `claude plugin validate --strict .` does not pass on this checkout: it reports type errors for the dependencies when `node_modules` is absent, and a digest error when it is present.
+
+How the parts fit:
+
+- `relay/relay.mjs` is a committed bundle of `relay/src/relay.mts`, which drives an ACP agent and prints its updates as lines. Run `pnpm build:relay` after changing `relay/src/` or the ACP SDK version, and commit the result.
+- `relay/codex-acp/` is the lockfile codex-acp installs from; `hooks/install.ts` runs the install.
+- `hooks/acp/` is the generic ACP client; `pnpm lint` fails if it imports anything outside its folder.
+- `hooks/record.ts` keeps one record per agent in Claude Code's store, so an agent continued in a new process keeps its session, mode and last answer.
+- Codex's tool calls reach Claude Code as calls to the MCP tool `step` (`mcp/step.mts`), which runs nothing: fleet answers each with what Codex reported.
+- `relay/checks/` holds live checks to run by hand against a real ACP agent.
 
 ## Adding an adapter
 
