@@ -5,7 +5,19 @@ description: "This skill should be loaded before starting a fleet:codex agent, o
 
 # Delegating to a fleet agent
 
-A fleet agent runs another coding harness, such as the Codex CLI, as a Claude Code subagent.
+A fleet agent runs another coding harness, such as the Codex CLI or pi, as a Claude Code subagent.
+
+## Pick the harness
+
+| | `fleet:codex` | `fleet:pi` |
+| --- | --- | --- |
+| Models | OpenAI's, by tier word or id | Any provider pi has a credential for, by a name from the person's model file or by id |
+| Writable run | Edits inside Codex's sandbox and asks before going past it | Edits and runs commands as the person, with no sandbox and no questions |
+| Read-only run | Runs commands in a read-only sandbox | Has only read, grep, find and ls: no shell, so it cannot run a test or a script |
+| Commits | Commits its own work | Commits only when the brief tells it to |
+
+- A task that must run commands and change nothing goes to `fleet:codex` with `tools: read`.
+- A writable `fleet:pi` worker gets a brief that names every folder it may change, because nothing else limits it.
 
 ## Brief it fully
 
@@ -17,7 +29,7 @@ The worker starts with no context. Every brief names:
 - The constraints.
 - The commands that prove the work.
 - The commit rule: the worker commits its own work, one conventional commit per change, and does not push or merge.
-- The report wanted: commits, test counts, judgement calls, and every sandbox block it met.
+- The report wanted: commits, test counts, judgement calls, and for Codex every sandbox block it met.
 
 ## Put option lines first
 
@@ -31,12 +43,12 @@ thinking: <level>
 
 - `model:` with a tier picks the newest listed model of that tier. With no model line, the agent runs the default tier. The agent type's description lists the tiers.
 - `model:` with a name from the person's model file picks that model and thinking level; the description lists the names, and a file default replaces the default tier.
-- `tools: read` makes the run read-only, for review or investigation.
+- `tools: read` makes the run read-only, for review or investigation. Leave the line out for work that changes files.
 - `thinking:` sets the reasoning effort.
 
 A prompt of only `fleet-help` lists the options without running a worker.
 
-## Choose a tier
+## Choose a Codex tier
 
 - Fast tier: mechanical, fully specified edits only. Give it explicit steps, including the commit. It can stop at a sandbox error instead of requesting approval, or leave a commit undone.
 - Balanced and workhorse tiers: ordinary coding.
@@ -54,6 +66,7 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - Treat the report as a claim: read the diff and run the tests yourself.
 - The answer ends with the model that ran.
 - A refusal or a denied permission is stated in the hand-back.
+- A hand-back with no model at its end means no model ran. For pi the usual cause is a provider with no credential in the session's environment: the keys come from the folder Claude Code started in, so a session started elsewhere can lack them. Tell the person; do not retry on the same provider.
 
 ## Permissions
 
