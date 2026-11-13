@@ -22,6 +22,7 @@ Ask in plain language: "Have codex review src/api". Optional lines at the top of
 | Line | Effect |
 | --- | --- |
 | `model: <model>` | The Codex model |
+| `model: <tier>` | The newest model of that tier that Codex lists: `luna` (fast), `terra` (balanced), `sol` (workhorse) or `astra` (frontier); a tier with no listed model is refused |
 | `tools: read` | Read-only, whatever the permission mode |
 | `thinking: <level>` | Reasoning effort, `minimal` to `persistent`; an unknown level is refused |
 | `fleet-help` | Lists the options instead of running Codex |
@@ -84,6 +85,7 @@ A harness can be added if it speaks the Agent Client Protocol (ACP), either thro
    | `bin` | The CLI that must be on PATH at session start for the agent type to register |
    | `about` | The first sentence of the agent type's description |
    | `catalogue` | The command that lists models, and `ids()` to parse its output |
+   | `tiers` | Optional: tier words a `model:` line may give, each with what it is for, and `belongs()` to say whether a model id is in a tier; a tier picks the first matching id in `catalogue` order |
    | `tools` | The values a `tools:` line may take; the first is the read-only one |
    | `thinking` | The values a `thinking:` line may take; empty refuses the line |
    | `unsafeReadOnly` | Optional: a project folder whose presence refuses a read-only run |

@@ -6,7 +6,7 @@ import { childRun } from './children'
 import { deliver, HANDBACK_TOOL, handbackAsked, respond, textChunks } from './handback'
 import { relayReady } from './install'
 import { cachedModels } from './models'
-import { helpOf, promptOf } from './prompt'
+import { helpOf, modelOf, promptOf } from './prompt'
 import { type AgentRecord, recordOf, updateRecord } from './record'
 import { cutOff, type RunResult, run } from './run'
 import { openInbox } from './steer'
@@ -207,11 +207,13 @@ async function begin(
     const bad = `${asked.error}\n\n${helpOf(adapter, await cachedModels($, adapter))}`
     return bad
   }
+  const resolved = asked.model ? modelOf(adapter, asked.model, await cachedModels($, adapter)) : undefined
+  if (resolved && 'error' in resolved) return resolved.error
 
   const held = record.choice
   const merged: Choice = {
     ...held,
-    ...(asked.model ? { model: asked.model } : {}),
+    ...(resolved ? { model: resolved.model } : {}),
     ...(asked.tools ? { tools: asked.tools } : {}),
     ...(asked.thinking ? { thinking: asked.thinking } : {}),
   }

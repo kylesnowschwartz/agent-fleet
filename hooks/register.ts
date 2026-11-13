@@ -6,7 +6,7 @@ import { waitChild, woken } from './children'
 import { respond, textChunks } from './handback'
 import { HARNESSES } from './harnesses'
 import { cachedModels, refreshModels } from './models'
-import { descriptionOf, promptOf } from './prompt'
+import { descriptionOf, modelOf, promptOf } from './prompt'
 import { createRecord, recordOf, updateRecord } from './record'
 import { notActivePrompt } from './run'
 import { sendMessage, steer, typed } from './steer'
@@ -97,9 +97,15 @@ async function sizeWindow($: Pick<EngineInterface, 'env'>, main: string): Promis
 }
 
 // What the run will ask for, as turn.ts chooses it; the harness's own default is unknown until it answers.
-function choiceOf(adapter: Adapter, prompt: string): { model?: string; thinking?: string } {
+// A tier shows as the model it names; one naming none shows as asked, and its run refuses.
+async function choiceOf(
+  $: Pick<EngineInterface, 'store'>,
+  adapter: Adapter,
+  prompt: string,
+): Promise<{ model?: string; thinking?: string }> {
   const asked = promptOf(unwrapped(prompt), adapter)
-  return { model: asked.model, thinking: asked.thinking }
+  const resolved = asked.model ? modelOf(adapter, asked.model, await cachedModels($, adapter)) : undefined
+  return { model: resolved && 'model' in resolved ? resolved.model : asked.model, thinking: asked.thinking }
 }
 
 // Auto mode asks a local agent to end with a SubagentHandback; the engine's reminder is not in
@@ -229,7 +235,7 @@ export const register: Register = (on, options) => {
     // No request reaches Claude: the agent's model is the harness's, which Claude Code stamps on every
     // response fleet makes up. Claude Code takes gateway model ids. The task shows what was asked for.
     // A resume keeps what its agent started with; a workflow agent's description is the script's.
-    const choice = adapter && !e.resume ? choiceOf(adapter, e.prompt) : undefined
+    const choice = adapter && !e.resume ? await choiceOf($, adapter, e.prompt) : undefined
     const shown = choice && !e.workflow ? [choice.model, choice.thinking].filter(Boolean).join(' · ') : ''
     const started = await next(
       adapter && choice

@@ -14,6 +14,12 @@ export type Adapter = {
     readonly argv: readonly string[]
     ids(stdout: string): string[]
   }
+  // Words a model line may give instead of an id, each with what it is for. A tier names the first
+  // listed model that belongs to it: the catalogue lists the newest first.
+  readonly tiers?: {
+    readonly about: Readonly<Record<string, string>>
+    belongs(id: string, tier: string): boolean
+  }
   readonly tools: readonly string[] // the only values a tools line may take; the first is read-only
   readonly thinking: readonly string[]
   // A folder that voids read-only when found in the working folder or any folder above it, unless
@@ -54,4 +60,5 @@ export type Adapter = {
 }
 
 export type PromptAdapter = Pick<Adapter, 'name' | 'thinking' | 'tools'>
-export type HelpAdapter = PromptAdapter & Pick<Adapter, 'bin' | 'about'>
+export type TierAdapter = Pick<Adapter, 'name' | 'tiers'>
+export type HelpAdapter = PromptAdapter & Pick<Adapter, 'bin' | 'about' | 'tiers'>

@@ -1,0 +1,87 @@
+import { expect, type TestBody, test } from 'claude-code/testing'
+import { codex } from '../hooks/adapters/codex'
+import { descriptionOf, helpOf, modelOf } from '../hooks/prompt'
+import { arrange, lines, run, type Spawn, split } from './helpers'
+
+type On = Parameters<TestBody>[1]
+
+const LISTED = ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']
+
+// The cached model list, under the key fleet stores it at.
+function listed(on: On, models: string[]) {
+  on('store.get', { key: 'models.codex' }, () => ({ value: models }))
+}
+
+test('a tier word names the first listed model of that tier', () => {
+  expect(modelOf(codex, 'sol', LISTED)).toEqual({ model: 'gpt-6.1-sol' })
+  expect(modelOf(codex, 'terra', LISTED)).toEqual({ model: 'gpt-6.1-terra' })
+  expect(modelOf(codex, 'astra', LISTED)).toEqual({ model: 'gpt-6-astra' })
+  expect(modelOf(codex, 'luna', LISTED)).toEqual({ model: 'gpt-6-luna' })
+})
+
+test('a full model id passes through, even an older one', () => {
+  expect(modelOf(codex, 'gpt-5.6-sol', LISTED)).toEqual({ model: 'gpt-5.6-sol' })
+  expect(modelOf(codex, 'gpt-9-unlisted', LISTED)).toEqual({ model: 'gpt-9-unlisted' })
+})
+
+test('a tier with no listed model is an error naming the tier and the listed models', () => {
+  const missing = modelOf(codex, 'astra', ['gpt-6.1-sol', 'gpt-6-luna'])
+  expect(missing).toEqual({ error: expect.stringContaining('astra') })
+  expect(missing).toEqual({ error: expect.stringContaining('codex lists gpt-6.1-sol, gpt-6-luna') })
+  expect(modelOf(codex, 'sol', [])).toEqual({ error: expect.stringContaining('not read codex') })
+})
+
+test('an adapter without tiers treats a tier word as a model id', () => {
+  const plain = { name: 'plain' }
+  expect(modelOf(plain, 'sol', LISTED)).toEqual({ model: 'sol' })
+  expect(descriptionOf({ ...codex, tiers: undefined }, LISTED)).not.toContain('tier')
+  expect(helpOf({ ...codex, tiers: undefined }, LISTED)).not.toContain('tier')
+})
+
+test('the description and help name each tier and what it is for', () => {
+  for (const text of [descriptionOf(codex, LISTED), helpOf(codex, LISTED)]) {
+    expect(text).toContain('newest listed model')
+    for (const [tier, about] of Object.entries(codex.tiers.about)) expect(text).toContain(`${tier} (${about})`)
+  }
+})
+
+test("a run asked for a tier runs that tier's newest listed model and keeps it for follow-ups", async ($, on) => {
+  const spawns: Spawn[] = []
+  const store = arrange(on, spawns, split(lines))
+  listed(on, LISTED)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: sol\ngo' })
+  await run($)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6.1-sol')
+  expect(store.record('a1')?.choice?.model).toBe('gpt-6.1-sol')
+})
+
+test('a run asked for a tier no listed model has is refused with the message, and runs nothing', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines))
+  listed(on, ['gpt-6.1-sol'])
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: astra\ngo' })
+  const { result } = await run($)
+  expect(result.answer).toContain('No listed codex model belongs to the astra tier')
+  expect(result.answer).toContain('codex lists gpt-6.1-sol')
+  expect(spawns).toEqual([])
+})
+
+test("the task shows the tier's resolved model", async ($, on) => {
+  listed(on, LISTED)
+  const shown: string[] = []
+  on('agent.spawn', (_, e) => {
+    shown.push(`${e.description} | ${e.model}`)
+    return { model: e.model ?? '', agentId: 'a1' }
+  })
+  await $.agent.spawn({
+    tool_use_id: 'toolu_spawn',
+    subagentType: 'fleet:codex',
+    prompt: 'model: terra\n\ngo',
+    description: 'd',
+    provider: { plugin: 'engine', tier: 'core' },
+    parentModel: 'haiku',
+    background: true,
+    fork: false,
+  })
+  expect(shown).toEqual(['d · gpt-6.1-terra | gpt-6.1-terra'])
+})

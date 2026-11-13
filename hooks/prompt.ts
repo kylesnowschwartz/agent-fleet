@@ -1,4 +1,4 @@
-import type { HelpAdapter, PromptAdapter } from './adapter'
+import type { HelpAdapter, PromptAdapter, TierAdapter } from './adapter'
 
 // A model never starts with '-': passed as its own argument, it would read as a flag.
 const VALUE = { model: /^[A-Za-z0-9_.:/*~@+][A-Za-z0-9_.:/*~@+-]*$/, tools: /^[A-Za-z0-9_*+,:.-]+$/, thinking: /^\S+$/ }
@@ -17,6 +17,25 @@ export type PromptSpec = {
 }
 
 export const isModel = (value: string) => VALUE.model.test(value)
+
+const tierWords = (adapter: TierAdapter) => Object.keys(adapter.tiers?.about ?? {})
+const tierText = (adapter: TierAdapter) =>
+  Object.entries(adapter.tiers?.about ?? {})
+    .map(([tier, about]) => `${tier} (${about})`)
+    .join(', ')
+
+// A tier word names the first listed model of that tier, the newest by the harness's own order; any
+// other value is a model id, passed on as asked.
+export function modelOf(adapter: TierAdapter, asked: string, models: readonly string[]): { model: string } | { error: string } {
+  const tiers = adapter.tiers
+  if (tiers === undefined || !tierWords(adapter).includes(asked)) return { model: asked }
+  const found = models.find((id) => tiers.belongs(id, asked))
+  if (found !== undefined) return { model: found }
+  const listed = models.length > 0 ? `${adapter.name} lists ${models.join(', ')}` : `fleet has not read ${adapter.name}'s model list yet`
+  return {
+    error: `No listed ${adapter.name} model belongs to the ${asked} tier, so this message did not run: ${listed}. Name a model id instead.`,
+  }
+}
 
 // A harness may list hundreds: the help names the first, and the harness's own command finds the rest.
 const LISTED = 30
@@ -82,6 +101,7 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[]): string 
     `${name} prompt lines: put them at the top of the prompt, one per line, before the task. Each holds for this agent's later messages until a new line replaces it.`,
     `model: <pattern>    passed to ${adapter.bin} as its model.${offered}`,
   ]
+  if (adapter.tiers) lines.push(`model: <tier>       the newest listed model of that tier: ${tierText(adapter)}.`)
   lines.push(`tools: read|write   read: ${name} runs read-only and cannot edit files. write, or no tools line: it can.`)
   if (adapter.thinking.length > 0)
     lines.push(`thinking: <level>   passed to ${name} as its thinking level: ${adapter.thinking.join(', ')}.`)
@@ -100,7 +120,10 @@ export function descriptionOf(adapter: HelpAdapter, models: readonly string[]): 
   const top = models[0] ? [`\`model: ${models[0]}\``, '`tools: read`'] : ['`tools: read`']
   if (adapter.thinking.length > 0) top.push('`thinking: high`')
   const steer = ' SendMessage steers it mid-run; one starting `interrupt:` stops its current step first.'
-  return `${adapter.about} Top lines: ${top.join(' ')}. \`fleet-help\` for more.${steer}`
+  const tiers = adapter.tiers
+    ? ` A model line may give a tier instead, which picks the newest listed model of that tier; tiers are ${tierText(adapter)}.`
+    : ''
+  return `${adapter.about} Top lines: ${top.join(' ')}.${tiers} \`fleet-help\` for more.${steer}`
 }
 
 // The offered models closest to one a harness refused, by shared name parts (deepseek, v4, free).

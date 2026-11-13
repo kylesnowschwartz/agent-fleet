@@ -62,6 +62,15 @@ export const codex = {
       }
     },
   },
+  tiers: {
+    about: {
+      luna: 'fast, for mechanical or easy tasks',
+      terra: 'balanced, for straightforward coding',
+      sol: 'workhorse, for everyday coding',
+      astra: 'frontier, for the hardest work',
+    },
+    belongs: (id: string, tier: string) => id.endsWith(`-${tier}`),
+  },
   tools: ['read', 'write'], // write: the same as no tools line, which an agent may not think to leave out
   thinking: THINKING,
   // codex-acp and its whole dependency tree, locked with integrity hashes in relay/codex-acp.
