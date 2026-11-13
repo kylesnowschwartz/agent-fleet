@@ -113,6 +113,9 @@ function outputOf(tool: string, args: Record<string, unknown>, result: unknown, 
   return tool === 'bash' ? tail(output, 2000) : cap(output, 2000)
 }
 
+// The last stderr line pi prints when the chosen model's provider has no credential.
+const NO_CREDENTIAL = /^No API key found for (\S+?)\.?$/m
+
 export const pi = {
   name: 'pi',
   bin: 'pi',
@@ -221,5 +224,13 @@ export const pi = {
           return []
       }
     }
+  },
+  failure: (exit, stderr) => {
+    const provider = exit.code === 0 ? undefined : NO_CREDENTIAL.exec(stderr.trim())?.[1]
+    return provider
+      ? {
+          message: `pi has no credential for ${provider}, so the model did not run. Add ${provider}'s API key to the environment Claude Code runs in, or sign in with /login inside pi, or pick a model on another provider with a \`model:\` line.`,
+        }
+      : undefined
   },
 } as const satisfies Adapter

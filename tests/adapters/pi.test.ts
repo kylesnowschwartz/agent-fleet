@@ -218,3 +218,32 @@ test("pi's command ends the step with a call to fleet's tool, and the turn ends 
   expect(result.answer).toBe('done\n\n— answered by pi, openrouter/kimi')
   expect(spawns).toHaveLength(1)
 })
+
+const MISSING_KEY = 'pi: starting\nNo API key found for google.\n'
+
+test('a provider with no credential is a failure in plain words that says what to do', async ($, on) => {
+  const store = arrange(on, [], [{ stream: 'stderr', text: MISSING_KEY }], 1)
+  store.seed('a1', { harness: 'pi' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await runTurn($)
+  expect(result.answer).toContain('pi has no credential for google, so the model did not run.')
+  expect(result.answer).toContain('/login')
+  expect(result.answer).toContain('`model:` line')
+  expect(result.answer).not.toContain('exited with')
+})
+
+test('the missing-credential message names any provider, with or without the final period', () => {
+  const failure = (stderr: string) => pi.failure({ code: 1, signal: null }, stderr)?.message
+  expect(failure('No API key found for openrouter')).toContain('no credential for openrouter,')
+  expect(failure('No API key found for amazon-bedrock.\n')).toContain('no credential for amazon-bedrock,')
+})
+
+test('any other pi failure keeps the raw exit and stderr', async ($, on) => {
+  expect(pi.failure({ code: 1, signal: null }, 'Error: rate limited\n')).toBeUndefined()
+  expect(pi.failure({ code: 0, signal: null }, MISSING_KEY)).toBeUndefined()
+  const store = arrange(on, [], [{ stream: 'stderr', text: 'Error: rate limited\n' }], 1)
+  store.seed('a1', { harness: 'pi' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await runTurn($)
+  expect(result.answer).toContain('pi exited with 1.\nError: rate limited')
+})
