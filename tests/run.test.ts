@@ -816,3 +816,32 @@ test('a failed session link write leaves the run successful', async ($, on) => {
   await clock.settle()
   expect(result.answer).toContain('all done')
 })
+
+test('an edit announces its diff path and the number of other files in its step input', async ($, on) => {
+  arrange(
+    on,
+    [],
+    split(
+      relayLines([
+        ...OPEN,
+        {
+          sessionId: SID,
+          update: {
+            sessionUpdate: 'tool_call',
+            toolCallId: 'edit',
+            kind: 'edit',
+            title: 'Editing files',
+            status: 'in_progress',
+            content: ['a.ts', 'b.ts', 'c.ts'].map((path) => ({ type: 'diff', path, oldText: '', newText: 'hello' })),
+          },
+        },
+        { sessionId: SID, update: { sessionUpdate: 'tool_call_update', toolCallId: 'edit', status: 'completed' } },
+        say('m1', 'all done'),
+        ...done(),
+      ]),
+    ),
+  )
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await run($)
+  expect(result.toolUses[0]?.input).toEqual({ kind: 'edit', title: 'Editing a.ts and 2 more', path: 'a.ts' })
+})

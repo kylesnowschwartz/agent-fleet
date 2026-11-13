@@ -99,7 +99,7 @@ function sessionEvents(cwdOf: () => string) {
   // A command's output, as codex-acp streams it (_meta.terminal_output_delta), and its exit code.
   const printed = new Map<string, string>()
   const exits = new Map<string, number>()
-  const paths = new Map<string, string>()
+  const paths = new Map<string, string[]>()
   // What a call reported before it ended: codex-acp sends an edit's diff while it runs, not with its end.
   const reported = new Map<string, string>()
   const read = (u: SessionUpdate): Norm[] => {
@@ -132,8 +132,13 @@ function sessionEvents(cwdOf: () => string) {
         const id = u.toolCallId
         if (typeof u.title === 'string') titles.set(id, u.title)
         if (typeof u.kind === 'string') kinds.set(id, u.kind)
-        const where = Array.isArray(u.locations) ? u.locations.find((l) => isRecord(l)) : undefined
-        if (typeof where?.path === 'string') paths.set(id, where.path)
+        const locations = Array.isArray(u.locations) ? u.locations.filter(isRecord).map((location) => location.path) : []
+        const diffs =
+          kinds.get(id) === 'edit' && Array.isArray(u.content)
+            ? u.content.filter((content) => isRecord(content) && content.type === 'diff').map((content) => content.path)
+            : []
+        const knownPaths = [...new Set([...locations, ...diffs].filter((path): path is string => typeof path === 'string' && !!path))]
+        if (knownPaths.length > 0) paths.set(id, knownPaths)
         const meta = isRecord(u._meta) ? u._meta : {}
         const delta = isRecord(meta.terminal_output_delta) ? meta.terminal_output_delta.data : undefined
         // The end of a long output is kept: that is where an error usually is.
@@ -143,12 +148,17 @@ function sessionEvents(cwdOf: () => string) {
         if (typeof exit === 'number') exits.set(id, exit)
         const now = Array.isArray(u.content) && u.content.length > 0 ? outputOf(u, cwd) : ''
         if (now) reported.set(id, now)
-        const path = paths.get(id)
+        const known = paths.get(id) ?? []
+        const path = known[0]
+        const title =
+          kinds.get(id) === 'edit' && path
+            ? `Editing ${relative(path, cwd)}${known.length > 1 ? ` and ${known.length - 1} more` : ''}`
+            : (titles.get(id) ?? 'tool')
         const call = (): Norm => ({
           k: 'call',
           id,
           kind: kinds.get(id) ?? 'other',
-          title: clip(relative(titles.get(id) ?? 'tool', cwd)),
+          title: clip(relative(title, cwd)),
           ...(path ? { path } : {}),
         })
         const out: Norm[] = []
