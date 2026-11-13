@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { drawCall, drawGroup, NO_OUTPUT } from '../hooks/acp/render'
 import { codex } from '../hooks/adapters/codex'
-import { stepOf } from '../hooks/progress'
+import { shortModelOf, stepOf } from '../hooks/progress'
 import { run as runHook } from '../hooks/run'
 import { done, ENTRY, ENV, hang, hold, run, SID, type Spawn, say, testWorld, type Write } from './helpers'
 
@@ -13,11 +13,11 @@ const TEXT = say('m1', 'done')
 const ROW = '/home/u/.claude/agent-fleet/rows/a1.jsonl'
 const rows = (writes: Write[]) => writes.filter((write) => write.path === ROW).map((write) => write.text)
 
-async function spawn($: Parameters<typeof run>[0], description: string) {
+async function spawn($: Parameters<typeof run>[0], description: string, prompt = 'run the tests') {
   await $.agent.spawn({
     tool_use_id: 'toolu_spawn',
     subagentType: 'fleet:codex',
-    prompt: 'run the tests',
+    prompt,
     description,
     provider: { plugin: 'engine', tier: 'core' },
     parentModel: 'haiku',
@@ -315,4 +315,51 @@ test('a run ended from outside while parked between pieces stops its harness', a
   await stream.next()
   await stream.return(undefined as never)
   expect(killed).toBe(true)
+})
+
+const CALL = {
+  sessionId: SID,
+  update: { toolCallId: 'c1', title: 'gh repo list', kind: 'execute', status: 'in_progress', sessionUpdate: 'tool_call' },
+}
+
+test('a tool call is a step of the agent-panel row, and its row names the model the run started with', async ($, on) => {
+  const clock = mock.clock(on)
+  const spawns: Spawn[] = []
+  const writes: Write[] = []
+  const { release } = hold(on, spawns, writes, [START, { relay: 'steered' }, CALL], [TEXT, END])
+  on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
+  await spawn($, 'run the tests', 'model: gpt-6.1-sol\n\nrun the tests')
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
+  const pending = run($)
+  await clock.settle()
+  expect(rows(writes).at(-1)).toBe(
+    `${JSON.stringify({ id: 'a1', content: 'fleet:codex · gpt-6.1-sol · run the tests · ▸ execute: gh repo list · 1 step' })}\n`,
+  )
+  release()
+  await pending
+})
+
+test('a row with no model leaves out its model segment', async ($, on) => {
+  const clock = mock.clock(on)
+  const spawns: Spawn[] = []
+  const writes: Write[] = []
+  const { release } = hold(on, spawns, writes, [START, { relay: 'steered' }, CALL], [TEXT, END])
+  on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
+  await spawn($, 'run the tests')
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
+  const pending = run($)
+  await clock.settle()
+  const content = (JSON.parse(rows(writes).at(-1) ?? '""') as { content: string }).content
+  expect(content).toBe('fleet:codex · run the tests · ▸ execute: gh repo list · 1 step')
+  release()
+  await pending
+})
+
+test('a short model keeps what follows the last slash, without a region prefix', () => {
+  expect(shortModelOf('bedrock-open/us.moonshotai.kimi-k3.1')).toBe('moonshotai.kimi-k3.1')
+  expect(shortModelOf('bedrock-open/deepseek.v3.2')).toBe('deepseek.v3.2')
+  expect(shortModelOf('google/gemini-3.8-flash')).toBe('gemini-3.8-flash')
+  expect(shortModelOf('gpt-6.1-sol')).toBe('gpt-6.1-sol')
+  expect(shortModelOf('a/eu.x\u001b[2J')).toBe('x[2J')
+  expect(shortModelOf(undefined)).toBe('')
 })

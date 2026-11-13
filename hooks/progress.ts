@@ -10,3 +10,6 @@ export const stepOf = (line: string) =>
     .replace(/^▸\s*/, '')
     .replace(/\s+/g, ' ')
     .slice(0, 80)
+
+// A model id as the person reads it: the text after the last slash, without a leading region prefix (us., eu., ap.).
+export const shortModelOf = (model: string | undefined) => stepOf((model ?? '').split('/').at(-1) ?? '').replace(/^[a-z]{2}\./, '')

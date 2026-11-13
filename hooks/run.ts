@@ -4,7 +4,7 @@ import type { Norm } from './acp/norm'
 import type { Mark } from './acp/steps'
 import type { Adapter, Ask, Mode } from './adapter'
 import { closeChildren, route } from './children'
-import { stepOf } from './progress'
+import { shortModelOf, stepOf } from './progress'
 import { nearestModels } from './prompt'
 import { finish, type Totals } from './report'
 import type { Inbox } from './steer'
@@ -133,6 +133,12 @@ function take(s: RunState, c: Context, event: Norm): (TurnStepChunk | Mark)[] {
       s.open.add(event.id)
       if (event.kind === 'compact') s.compacting.add(event.id)
       const input = { kind: event.kind, title: event.title, ...(event.path ? { path: event.path } : {}) }
+      // Compaction is a row of its own, not a step the agent took.
+      if (event.kind !== 'compact') {
+        const tools = (c.w.activity.get(c.agentId)?.tools ?? 0) + 1
+        c.w.activity.set(c.agentId, { step: stepOf(`${event.kind}: ${event.title}`), tools })
+        s.touched = true
+      }
       return [s.writer.call(event.id, input, usageOf(s, c.adapter))]
     }
     case 'plan': {
@@ -184,6 +190,8 @@ export async function* run(
   }
   const description = stepOf(w.records.get(agentId)?.description ?? '')
   const named = description ? `${description} · ` : ''
+  const model = shortModelOf(choice.model)
+  const modelled = model ? `${model} · ` : ''
   const request = adapter.start({
     choice,
     prompt,
@@ -217,6 +225,14 @@ export async function* run(
   const c: Context = { w, agentId, adapter, type: `${$.plugin.name}:${adapter.name}`, ...(inbox ? { inbox } : {}) }
   const parse = adapter.events(session)
   const takeLine = (line: string) => parse(line).flatMap((event) => take(s, c, event))
+  const flushRow = async () => {
+    if (!s.touched) return
+    s.touched = false
+    const activity = w.activity.get(agentId)
+    if (activity === undefined) return
+    const content = `fleet:${adapter.name} · ${modelled}${named}▸ ${activity.step} · ${activity.tools} ${activity.tools === 1 ? 'step' : 'steps'}`
+    await row(`${JSON.stringify({ id: agentId, content })}\n`)
+  }
   let buffer = ''
   let stderr = ''
   let failure = ''
@@ -253,7 +269,12 @@ export async function* run(
       buffer += piece.text
       const lines = buffer.split('\n')
       buffer = lines.pop() ?? ''
-      for (const line of lines) yield* takeLine(line)
+      for (const line of lines) {
+        const marks = takeLine(line)
+        // Before the marks: a call ends the step, and the consumer may stop reading there.
+        await flushRow()
+        yield* marks
+      }
       // Asked without waiting: Esc, the time limit and an interrupt still reach the harness meanwhile.
       while (s.allowed.length > 0 && inbox !== undefined) await allowUnasked($, inbox, s.allowed.shift() as Ask)
       while (s.asks.length > 0) {
@@ -262,14 +283,6 @@ export async function* run(
           s.unanswered.delete(ask.id)
           if (!allowed) s.denied.push(requestOf(ask))
         })
-      }
-      if (s.touched) {
-        s.touched = false
-        const activity = w.activity.get(agentId)
-        if (activity !== undefined) {
-          const content = `fleet:${adapter.name} · ${named}▸ ${activity.step} · ${activity.tools} ${activity.tools === 1 ? 'step' : 'steps'}`
-          await row(`${JSON.stringify({ id: agentId, content })}\n`)
-        }
       }
       if (s.issued !== undefined) {
         await save(s.issued)
