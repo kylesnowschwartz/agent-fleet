@@ -734,7 +734,8 @@ test('an auto-mode run with codexAutoProfile unset uses the default profile', as
   arrange(on, spawns, undefined, { mode: 'auto' })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   await runTurn($)
-  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'permission-profile:workspace-auto', RELAY_POLICY: 'ask' })
+  expect(spawns[0]?.env).toMatchObject({ RELAY_POLICY: 'ask' })
+  expect(spawns[0]?.env).not.toHaveProperty('RELAY_AGENT_MODE')
 })
 
 test(

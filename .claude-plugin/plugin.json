@@ -17,8 +17,8 @@
     "codexAutoProfile": {
       "type": "string",
       "title": "Codex profile in auto mode",
-      "description": "The name of a Codex permission profile from your Codex config, for example workspace-auto. A fleet Codex agent started while Claude Code is in auto mode runs with that profile, so Codex's own reviewer decides what leaves the sandbox instead of a dialog. Default: workspace-auto. off: Codex asks you in a dialog.",
-      "default": "workspace-auto"
+      "description": "The name of a Codex permission profile from your Codex config, for example workspace-auto. A fleet Codex agent started while Claude Code is in auto mode runs with that profile, so Codex's own reviewer decides what leaves the sandbox instead of a dialog. default: the default profile of your Codex config. off: Codex asks you in a dialog.",
+      "default": "default"
     },
     "codexAcp": {
       "type": "string",

@@ -45,8 +45,17 @@ export function codexMode(choice: Choice, mode: Mode, autoProfile?: string): Acp
   return acpMode(codexSpec(autoProfile), choice.tools === 'read', mode)
 }
 
+// default: no mode is sent, and codex-acp starts in the default permission profile of the person's Codex config.
 const codexSpec = (autoProfile?: string): AcpSpec =>
-  autoProfile ? { ...CODEX, modes: { ...CODEX.modes, auto: { agentMode: `permission-profile:${autoProfile}`, policy: 'ask' } } } : CODEX
+  autoProfile
+    ? {
+        ...CODEX,
+        modes: {
+          ...CODEX.modes,
+          auto: { ...(autoProfile === 'default' ? {} : { agentMode: `permission-profile:${autoProfile}` }), policy: 'ask' },
+        },
+      }
+    : CODEX
 
 const REPORT_BLOCKS = 'In your final report, list each sandbox block or permission request you met.'
 export const CODEX_WORKER_NOTE = [
