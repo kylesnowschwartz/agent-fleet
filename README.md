@@ -34,6 +34,7 @@ A message to a running agent reaches Codex at its next step; a message starting 
 - **Otherwise:** Codex works in its workspace sandbox and asks before going past it. Codex also edits outside a Git repository.
 - A Codex question shows in Claude Code's dialog with only a one-time allow and a deny, so no approval outlives the run. No answer, or `claude -p`, is a deny. Bypass mode approves every question; don't-ask mode denies every one.
 - When Codex starts its own subagent, fleet approves that `Agent` call without asking you.
+- fleet's code registers `fleet:codex`; `agents/codex.md` declares the same agent so tools that identify a plugin's agents by their files, such as a permission gate on `Agent` calls, can find it.
 - Codex loads your own `~/.codex` config and instructions files.
 
 ## Settings
@@ -54,7 +55,7 @@ pnpm install
 pnpm typecheck   # needs Claude Code's mod typings in .claude-plugin/types/
 pnpm lint        # Biome: format and lint
 pnpm test        # claude plugin test . ; give it a throwaway HOME
-pnpm test:relay  # the relay against a fake ACP agent
+pnpm test:relay  # the relay against a fake ACP agent, and each harness's agent file
 pnpm test:mcp    # the step server
 ```
 
@@ -71,7 +72,7 @@ How the parts fit:
 
 ## Adding an adapter
 
-A harness can be added if it speaks the Agent Client Protocol (ACP), either through an npm adapter package or from its own binary; every adapter runs behind `relay/relay.mjs`. A new adapter creates four files and edits one with an npm package, or creates two and edits one without.
+A harness can be added if it speaks the Agent Client Protocol (ACP), either through an npm adapter package or from its own binary; every adapter runs behind `relay/relay.mjs`. A new adapter creates five files and edits one with an npm package, or creates three and edits one without.
 
 1. **Lock the ACP package (npm case only).** Create `relay/<name>-acp/package.json` naming the package, and run `npm install --package-lock-only` there to write `package-lock.json`. `relay/codex-acp/` is the example.
 2. **Write the adapter.** Create `hooks/adapters/<name>.ts` exporting `const <name> = { ... } as const satisfies Adapter`. `hooks/adapters/codex.ts` is the worked example. The fields of `Adapter` (`hooks/adapter.ts`):
@@ -92,8 +93,9 @@ A harness can be added if it speaks the Agent Client Protocol (ACP), either thro
    | `failure()` | Optional: turns a known exit and stderr into a plain message |
 
 3. **Register it.** Add it to `HARNESSES` in `hooks/harnesses.ts`.
-4. **Test it.** Create `tests/adapters/<name>.test.ts`, modelled on `tests/adapters/codex.test.ts` (an npm install, the relay's output lines and the read-only guard) or `tests/adapters/no-install.test.ts` (a binary that speaks ACP). If the install folder names a version, add a check like `relay/test/codex-acp-pin.test.mjs`.
-5. **Prove it.** Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:relay`. Then run the live relay checks against the real agent: `RELAY_STEER=steering relay/checks/check.sh <workdir> <model> <bad-model> -- <agent command>` (`RELAY_STEER=prompt` for an agent without the steering extension).
+4. **Declare its agent file.** Create `agents/<name>.md` with `name: <name>` and a `description` in its front matter, as `agents/codex.md` does. `pnpm test:relay` fails for a registered harness without one.
+5. **Test it.** Create `tests/adapters/<name>.test.ts`, modelled on `tests/adapters/codex.test.ts` (an npm install, the relay's output lines and the read-only guard) or `tests/adapters/no-install.test.ts` (a binary that speaks ACP). If the install folder names a version, add a check like `relay/test/codex-acp-pin.test.mjs`.
+6. **Prove it.** Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:relay`. Then run the live relay checks against the real agent: `RELAY_STEER=steering relay/checks/check.sh <workdir> <model> <bad-model> -- <agent command>` (`RELAY_STEER=prompt` for an agent without the steering extension).
 
 Not covered by these steps: the `codexAcp` setting (`.claude-plugin/plugin.json`, read in `hooks/register.ts`) applies only to Codex, and the shared test helpers in `tests/helpers.ts` fake a Codex agent.
 
