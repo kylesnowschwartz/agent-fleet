@@ -1,10 +1,13 @@
 # fleet
 
-A Claude Code plugin that adds a `fleet:codex` subagent type. Claude writes the task; the Codex CLI does the work with its own login, tools and sandbox. The agent shows in Claude Code's agent list, streams its steps, and takes follow-up messages. Codex's work costs no Claude tokens.
+A Claude Code plugin that adds the subagent types `fleet:codex` and `fleet:pi`. Claude writes the task; the Codex CLI or the pi CLI does the work with its own login and tools. The agent shows in Claude Code's agent list, streams its steps, and takes follow-up messages. Their work costs no Claude tokens.
 
 ## Set up
 
-Needs Node 22.18 or later and npm on PATH, and the [Codex CLI](https://github.com/openai/codex) installed and signed in.
+Needs Node 22.18 or later on PATH, and at least one of:
+
+- the [Codex CLI](https://github.com/openai/codex) installed and signed in, and npm on PATH;
+- the [pi CLI](https://github.com/earendil-works/pi) (`npm install -g @earendil-works/pi-coding-agent`) with a provider set up other than its ChatGPT sign-in (`openai-codex`).
 
 From a clone of this repository:
 
@@ -13,7 +16,7 @@ claude plugin marketplace add /path/to/agent-fleet
 claude plugin install fleet@agent-fleet
 ```
 
-Restart Claude Code afterwards, so it sees `codex` on PATH. The first run installs Codex's ACP adapter, `@agentclientprotocol/codex-acp`, into `~/.claude/agent-fleet/acp/` with `npm ci` from the lockfile in `relay/codex-acp/`.
+Restart Claude Code afterwards, so it sees `codex` and `pi` on PATH; an agent type registers only for a CLI it finds. The first run installs Codex's ACP adapter, `@agentclientprotocol/codex-acp`, into `~/.claude/agent-fleet/acp/` with `npm ci` from the lockfile in `relay/codex-acp/`.
 
 ## Use
 
@@ -27,7 +30,9 @@ Ask in plain language: "Have codex review src/api". Optional lines at the top of
 | `thinking: <level>` | Reasoning effort, `minimal` to `persistent`; an unknown level is refused |
 | `fleet-help` | Lists the options instead of running Codex |
 
-A message to a running agent reaches Codex at its next step; a message starting `interrupt:` stops the current step first. An answer ends with the model Codex reports, or `model not reported`.
+For pi, a model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`; pi has no tiers, and with no model line pi runs its own default. `thinking:` takes `off` to `max`.
+
+A message to a running agent reaches Codex or pi at its next step; a message starting `interrupt:` stops the current step first. An answer ends with the model the harness reports, or `model not reported`.
 
 The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and check a fleet agent; Claude loads it before starting the first one.
 
@@ -42,6 +47,9 @@ The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and ch
 - When Codex starts its own subagent, fleet approves that `Agent` call without asking you.
 - fleet's code registers `fleet:codex`; `agents/codex.md` declares the same agent so tools that identify a plugin's agents by their files, such as a permission gate on `Agent` calls, can find it.
 - Codex loads your own `~/.codex` config and instructions files.
+- **pi never asks for permission**, in any mode: there are no dialogs for a pi agent. Outside read-only it has pi's default tools (read, bash, edit, write) and runs them as you, with no sandbox; a project's `.pi` resources load only where you have trusted the project in pi.
+- **pi read-only** (plan mode, or `tools: read`): pi gets only its `read`, `grep`, `find` and `ls` tools, no MCP servers, and none of the project's `.pi` resources. Your own pi extensions still load.
+- fleet refuses a pi run whose model is on pi's `openai-codex` provider, which signs in with a ChatGPT account and calls ChatGPT's backend: that route is outside OpenAI's guidance for third-party tools. Before each run fleet asks pi which model it would use (`pi --mode rpc` and its `get_state` command, with the run's own flags and session, which calls no model); a refused run says to add a `model:` line for another provider. pi's model list in the agent description leaves that provider out.
 
 ## Settings
 
@@ -71,6 +79,7 @@ The typings in `.claude-plugin/types/` are ignored by Git; Claude Code's `plugin
 How the parts fit:
 
 - `relay/relay.mjs` is a committed bundle of `relay/src/relay.mts`, which drives an ACP agent and prints its updates as lines. Run `pnpm build:relay` after changing `relay/src/` or the ACP SDK version, and commit the result.
+- `pi-extension/inbox.ts` is the pi extension every pi run loads: it delivers messages to a running agent from its inbox file.
 - `relay/codex-acp/` is the lockfile codex-acp installs from; `hooks/install.ts` runs the install.
 - `hooks/acp/` is the generic ACP client; `pnpm lint` fails if it imports anything outside its folder.
 - `hooks/record.ts` keeps one record per agent in Claude Code's store, so an agent continued in a new process keeps its session, mode and last answer.
@@ -81,10 +90,15 @@ How the parts fit:
 
 ## Adding an adapter
 
-A harness can be added if it speaks the Agent Client Protocol (ACP), either through an npm adapter package or from its own binary; every adapter runs behind `relay/relay.mjs`. A new adapter creates five files and edits one with an npm package, or creates three and edits one without.
+A harness is added one of two ways:
 
-1. **Lock the ACP package (npm case only).** Create `relay/<name>-acp/package.json` naming the package, and run `npm install --package-lock-only` there to write `package-lock.json`. `relay/codex-acp/` is the example.
-2. **Write the adapter.** Create `hooks/adapters/<name>.ts` exporting `const <name> = { ... } as const satisfies Adapter`. `hooks/adapters/codex.ts` is the worked example. The fields of `Adapter` (`hooks/adapter.ts`):
+- **It speaks the Agent Client Protocol (ACP)**, through an npm adapter package or from its own binary. It runs behind `relay/relay.mjs`, and `hooks/acp/` does the parsing. `hooks/adapters/codex.ts` is the worked example.
+- **It has its own output format**, such as a JSON line stream. Its own command runs directly, and the adapter parses its lines into fleet's events (`Norm` in `hooks/acp/norm.ts`) and takes messages to a running agent its own way. `hooks/adapters/pi.ts` is the worked example: `pi --mode json`, and the `pi-extension/inbox.ts` extension that reads the inbox file.
+
+Steps:
+
+1. **Lock the ACP package (ACP over npm only).** Create `relay/<name>-acp/package.json` naming the package, and run `npm install --package-lock-only` there to write `package-lock.json`. `relay/codex-acp/` is the example.
+2. **Write the adapter.** Create `hooks/adapters/<name>.ts` exporting `const <name> = { ... } as const satisfies Adapter`. The fields of `Adapter` (`hooks/adapter.ts`):
 
    | Field | What it is for |
    | --- | --- |
@@ -97,16 +111,17 @@ A harness can be added if it speaks the Agent Client Protocol (ACP), either thro
    | `thinking` | The values a `thinking:` line may take; empty refuses the line |
    | `unsafeReadOnly` | Optional: a project folder whose presence refuses a read-only run |
    | `readOnlyGuard` | Optional: a command run before a read-only run, whose output gives the environment that makes it safe |
+   | `modelGuard` | Optional: a command run before each run that says which model the harness would use, and `refusal()` to refuse that model |
    | `workerNote()` | Optional: a short text, given whether the run is read-only, put before the first prompt of an agent's harness session; without it the prompt goes unchanged |
-   | `relay` | `{}` for a binary that speaks ACP; in the npm case, `install` with the folder name, package, lockfile paths from step 1, and entry script |
-   | `start()` | Builds the relay command: call `acpStart()` from `hooks/acp/spec.ts` with an `AcpSpec` that maps permission modes to the agent's modes; `installed` is the entry script in the npm case |
-   | `events()` | The line parser: return `relayEvents()` from `hooks/acp/events.ts` |
+   | `relay` | `{}` without an npm package; in the npm case, `install` with the folder name, package, lockfile paths from step 1, and entry script |
+   | `start()` | The command a run spawns. ACP: call `acpStart()` from `hooks/acp/spec.ts` with an `AcpSpec` that maps permission modes to the agent's modes; `installed` is the entry script in the npm case. Own format: the harness's own argv, with the prompt as `input` |
+   | `events()` | The line parser. ACP: return `relayEvents()` from `hooks/acp/events.ts`. Own format: a parser of its own |
    | `failure()` | Optional: turns a known exit and stderr into a plain message |
 
 3. **Register it.** Add it to `HARNESSES` in `hooks/harnesses.ts`.
 4. **Declare its agent file.** Create `agents/<name>.md` with `name: <name>` and a `description` in its front matter, as `agents/codex.md` does. `pnpm test:relay` fails for a registered harness without one.
-5. **Test it.** Create `tests/adapters/<name>.test.ts`, modelled on `tests/adapters/codex.test.ts` (an npm install, the relay's output lines and the read-only guard) or `tests/adapters/no-install.test.ts` (a binary that speaks ACP). If the install folder names a version, add a check like `relay/test/codex-acp-pin.test.mjs`.
-6. **Prove it.** Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:relay`. Then run the live relay checks against the real agent: `RELAY_STEER=steering relay/checks/check.sh <workdir> <model> <bad-model> -- <agent command>` (`RELAY_STEER=prompt` for an agent without the steering extension).
+5. **Test it.** Create `tests/adapters/<name>.test.ts`, modelled on `tests/adapters/codex.test.ts` (an npm install, the relay's output lines and the read-only guard), `tests/adapters/no-install.test.ts` (a binary that speaks ACP) or `tests/adapters/pi.test.ts` (its own format). If the install folder names a version, add a check like `relay/test/codex-acp-pin.test.mjs`.
+6. **Prove it.** Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:relay`. For an ACP agent, run the live relay checks against the real agent: `RELAY_STEER=steering relay/checks/check.sh <workdir> <model> <bad-model> -- <agent command>` (`RELAY_STEER=prompt` for an agent without the steering extension). For its own format, run its real command once and feed the lines through `events()`.
 
 Not covered by these steps: the `codexAcp` setting (`.claude-plugin/plugin.json`, read in `hooks/register.ts`) applies only to Codex, and the shared test helpers in `tests/helpers.ts` fake a Codex agent.
 
