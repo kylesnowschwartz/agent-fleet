@@ -32,10 +32,8 @@ export type RunInput = {
   block?: number // the first content block, after an interrupted run's
   guard: Readonly<Record<string, string>> | undefined
   mode: Mode
-  installed?: string
+  installed: string
   models?: readonly string[] // the harness's offered models, for a refused model's nearest
-  // Awaited only to sign, so a probe never delays the run or outlives an interrupted one.
-  probe(session: string | undefined): Promise<string | undefined>
   save(session: string): Promise<void>
 }
 
@@ -45,7 +43,6 @@ const PLAN_MARKS: Record<string, string> = { pending: '☐', in_progress: '◐',
 type RunState = {
   readonly writer: StepWriter
   issued?: string // a session id the harness just issued, not yet saved
-  latest: string | undefined // the run's session: the one it resumed, or the one it issued
   answeredBy: string
   readonly notices: string[]
   error: string
@@ -85,7 +82,6 @@ function take(s: RunState, c: Context, event: Norm): (TurnStepChunk | Mark)[] {
       return []
     case 'session':
       s.issued = event.id
-      s.latest = event.id
       return []
     case 'model':
       s.answeredBy = event.name
@@ -161,7 +157,7 @@ export async function* run(
   w: World,
   adapter: Adapter,
   $: Pick<EngineInterface, 'process' | 'clock' | 'plugin' | 'fs' | 'env' | 'ui'>,
-  { agentId, choice, prompt, signal, inbox, session, block = 0, guard, mode, installed, models = [], probe, save }: RunInput,
+  { agentId, choice, prompt, signal, inbox, session, block = 0, guard, mode, installed, models = [], save }: RunInput,
 ): AsyncGenerator<TurnStepChunk | Mark, RunResult> {
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
   const row = async (text: string) => {
@@ -173,7 +169,6 @@ export async function* run(
   const request = adapter.start({ choice, prompt, session, agentId, root: $.plugin.root, inbox: inbox?.path, guard, mode, installed })
   const s: RunState = {
     writer: new StepWriter(block),
-    latest: session,
     answeredBy: '',
     notices: [],
     error: '',
@@ -315,10 +310,8 @@ export async function* run(
       next: [...undeliveredSteers(inbox, s.steered), inbox.interrupt].join('\n\n'),
     }
   }
-  if (!s.answeredBy && !failure) s.answeredBy = (await probe(s.latest)) ?? ''
   const done = finish({
     adapter,
-    choice,
     notices: s.notices,
     stopped,
     timeoutMinutes: w.timeoutMinutes,

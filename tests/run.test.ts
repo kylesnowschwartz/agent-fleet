@@ -1,15 +1,17 @@
 import type { TurnStepChunk, TurnStepResult } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock, type TestBody, test } from 'claude-code/testing'
 import { answerCall, CHILD_CALL, pump, waitStep } from '../hooks/acp/steps'
-import { pi } from '../hooks/adapters/pi'
+import { codex } from '../hooks/adapters/codex'
 import { turnStep } from '../hooks/turn'
 import type { World } from '../hooks/world'
 import {
   agentStore,
   arrange,
   bottom,
+  done,
+  ENTRY,
   ENV,
-  expectPiSpawn,
+  expectCodexSpawn,
   hang,
   lines,
   NODE,
@@ -17,40 +19,79 @@ import {
   ROOT,
   run,
   runTurn,
+  SID,
   type Spawn,
   STEP,
+  say,
   split,
   testWorld,
 } from './helpers'
 
-test('a pi run past the default 30 minutes is stopped with its partial answer, unsigned', async ($, on) => {
+type On = Parameters<TestBody>[1]
+
+const relayLines = (events: unknown[]) => `${events.map((e) => JSON.stringify(e)).join('\n')}\n`
+const OPEN = [{ relay: 'session', sessionId: SID }, { relay: 'model', name: 'gpt-6.1-sol' }, { relay: 'steered' }]
+const context = (used: number) => ({ sessionId: SID, update: { used, size: 475000, sessionUpdate: 'usage_update' } })
+
+// codex-acp installed, no project .codex, a current Node, and an MCP listing with no servers, for a read-only run's guard.
+function codexReady(on: On) {
+  on('fs.stat', (_, e) => {
+    if (e.path === ENTRY) return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
+    if (e.path.endsWith('/.codex')) throw new Error('ENOENT')
+    return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: e.path } }
+  })
+  on('process.run', (_, e, next) => {
+    if (e.argv[0] === 'node') return { value: NODE }
+    if (e.argv[0] === 'codex') return { value: { ...NODE, stdout: '[]' } }
+    return next(e)
+  })
+}
+
+// arrange, for a run that may be read-only.
+function arrangeReadOnly(on: On, spawns: Spawn[], pieces: { stream: 'stdout' | 'stderr'; text: string }[]) {
+  mock.env(on, ENV)
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:codex', status: 'running' }] }))
+  on('fs.write', () => ({ value: undefined }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e, next) => next(e))
+  on('session.messages', () => ({ value: [] }))
+  codexReady(on)
+  on('process.spawn', async function* (_, e) {
+    spawns.push({ argv: [...e.argv], input: e.input, env: e.env })
+    yield* pieces
+    return { value: { code: 0, signal: null } }
+  })
+  return agentStore(on, { a1: { harness: 'codex' } })
+}
+
+test('a codex run past the default 30 minutes is stopped with its partial answer, unsigned', async ($, on) => {
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
-  hang(on, spawns)
+  hang(on, spawns, undefined, ENV, [...OPEN, say('m1', 'half an answer')])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const pending = run($)
   await clock.settle()
   await clock.advance(30 * 60 * 1000)
   const { chunks, result } = await pending
-  expectPiSpawn(spawns[0], ROOT)
+  expectCodexSpawn(spawns[0], ROOT)
   expect(spawns[0]?.input).toBe('go')
   expect(result.answer).toContain('half an answer')
-  expect(result.answer).toContain('pi ran past 30 minutes and was stopped.')
-  expect(result.answer).not.toContain('answered by pi')
+  expect(result.answer).toContain('codex ran past 30 minutes and was stopped.')
+  expect(result.answer).not.toContain('answered by codex')
   expect(result.usage).toEqual({
-    model: 'openrouter/kimi',
+    model: 'gpt-6.1-sol',
     input_tokens: 0,
     output_tokens: 0,
     cache_read_input_tokens: 0,
     cache_creation_input_tokens: 0,
   })
-  expect(chunks.some((chunk) => chunk.kind === 'text' && chunk.text.includes('pi ran past 30 minutes and was stopped.'))).toBe(true)
+  expect(chunks.some((chunk) => chunk.kind === 'text' && chunk.text.includes('codex ran past 30 minutes and was stopped.'))).toBe(true)
 })
 
-test('a timeoutMinutes setting stops a silent pi at its own limit', { options: { timeoutMinutes: 5 } }, async ($, on) => {
+test('a timeoutMinutes setting stops a silent codex at its own limit', { options: { timeoutMinutes: 5 } }, async ($, on) => {
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
-  hang(on, spawns)
+  hang(on, spawns, undefined, ENV, [...OPEN, say('m1', 'half an answer')])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   let finished = false
   const pending = run($).then((outcome) => {
@@ -64,94 +105,55 @@ test('a timeoutMinutes setting stops a silent pi at its own limit', { options: {
   await clock.advance(60 * 1000)
   const { result } = await pending
   expect(result.answer).toContain('half an answer')
-  expect(result.answer).toContain('pi ran past 5 minutes and was stopped.')
-  expect(result.answer).not.toContain('answered by pi')
+  expect(result.answer).toContain('codex ran past 5 minutes and was stopped.')
+  expect(result.answer).not.toContain('answered by codex')
 })
 
-test('a pi that finishes before the limit is unaffected', { options: { timeoutMinutes: 1 } }, async ($, on) => {
+test('a codex that finishes before the limit is unaffected', { options: { timeoutMinutes: 1 } }, async ($, on) => {
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   await clock.advance(60 * 60 * 1000)
-  expect(result.answer.endsWith('all done\n\n— answered by pi, openrouter/kimi')).toBe(true)
-  expect(result.answer).not.toContain('pi ran past')
+  expect(result.answer.endsWith('all done\n\n— answered by codex, gpt-6.1-sol')).toBe(true)
+  expect(result.answer).not.toContain('codex ran past')
 })
 
-test('a pi agent streams pi, names its model and reports pi usage even when pieces split lines', async ($, on) => {
+test('a codex agent streams codex, names its model and reports codex usage even when pieces split lines', async ($, on) => {
   const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-model: openrouter/kimi\nlist files' })
+  arrange(on, spawns, split(relayLines([...OPEN, context(3), say('m1', 'all '), say('m1', 'done'), ...done()])))
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: gpt-6-luna\nlist files' })
   const { chunks, result } = await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--model', 'openrouter/kimi'])
+  expectCodexSpawn(spawns[0], ROOT)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6-luna')
   expect(spawns[0]?.input).toBe('list files')
-  expect(result.answer.endsWith('all done\n\n— answered by pi, openrouter/kimi')).toBe(true)
+  expect(result.answer.endsWith('all done\n\n— answered by codex, gpt-6.1-sol')).toBe(true)
   expect(chunks.at(-1)).toEqual({
     kind: 'stop',
     stopReason: 'end_turn',
-    usage: { model: 'openrouter/kimi', input_tokens: 3, output_tokens: 4, cache_read_input_tokens: 1, cache_creation_input_tokens: 2 },
+    usage: { model: 'gpt-6.1-sol', input_tokens: 3, output_tokens: 4, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
   })
-})
-
-test(
-  'a defaultModel setting supplies --model when the prompt has no pi-model line',
-  { options: { defaultModel: 'openrouter/kimi' } },
-  async ($, on) => {
-    const spawns: Spawn[] = []
-    arrange(on, spawns, split(lines))
-    await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
-    await run($)
-    expectPiSpawn(spawns[0], ROOT, ['--model', 'openrouter/kimi'])
-    expect(spawns[0]?.input).toBe('go')
-  },
-)
-
-test('a pi-model line overrides the defaultModel setting', { options: { defaultModel: 'openrouter/kimi' } }, async ($, on) => {
-  const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-model: other/x\ngo' })
-  await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--model', 'other/x'])
-  expect(spawns[0]?.input).toBe('go')
-})
-
-test('an empty defaultModel setting passes no --model', { options: { defaultModel: '' } }, async ($, on) => {
-  const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
-  await run($)
-  expectPiSpawn(spawns[0], ROOT)
-  expect(spawns[0]?.input).toBe('go')
-})
-
-test('an invalid defaultModel setting answers without spawning pi', { options: { defaultModel: 'a b' } }, async ($, on) => {
-  const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
-  const { result } = await run($)
-  expect(spawns).toEqual([])
-  expect(result.answer).toBe('The via plugin\'s defaultModel setting "a b" is not a pi --model pattern.')
 })
 
 test('a choice stored before a reload still applies to a follow-up', async ($, on) => {
   const spawns: Spawn[] = []
-  const store = arrange(on, spawns, split(lines))
-
-  store.seed('a1', { harness: 'pi', choice: { model: 'openrouter/kimi', tools: 'read', thinking: 'high' } })
+  const store = arrangeReadOnly(on, spawns, split(lines))
+  store.seed('a1', { harness: 'codex', choice: { model: 'gpt-6-luna', tools: 'read', thinking: 'high' } })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--model', 'openrouter/kimi', '--tools', 'read', '-na', '--thinking', 'high'])
+  expect(spawns[0]?.env).toMatchObject({ RELAY_MODEL: 'gpt-6-luna', RELAY_AGENT_MODE: 'read-only', RELAY_POLICY: 'deny' })
+  expect(JSON.parse(spawns[0]?.env?.RELAY_CONFIG ?? '{}')).toEqual({ reasoning_effort: 'high' })
   expect(spawns[0]?.input).toBe('go')
 })
 
-test('a pi agent whose first turn carries no text runs the spawn prompt', async ($, on) => {
+test('a codex agent whose first turn carries no text runs the spawn prompt', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
   await $.agent.spawn({
-    tool_use_id: 'toolu_pi_spawn',
-    subagentType: 'via:pi',
+    tool_use_id: 'toolu_codex_spawn',
+    subagentType: 'via:codex',
     prompt: 'from the spawn',
     description: 'd',
     provider: { plugin: 'engine', tier: 'core' },
@@ -168,7 +170,7 @@ test('a spawn teaches the harness before agent.list catches up', async ($, on) =
   const spawns: Spawn[] = []
   mock.env(on, { TMPDIR: '/tmp', HOME: '/home/u' })
   on('agent.list', () => ({ value: [] }))
-  node(on)
+  codexReady(on)
   on('fs.write', () => ({ value: undefined }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e, next) => next(e))
@@ -180,8 +182,8 @@ test('a spawn teaches the harness before agent.list catches up', async ($, on) =
   })
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
   await $.agent.spawn({
-    tool_use_id: 'toolu_pi_spawn',
-    subagentType: 'via:pi',
+    tool_use_id: 'toolu_codex_spawn',
+    subagentType: 'via:codex',
     prompt: 'from the spawn',
     description: 'd',
     provider: { plugin: 'engine', tier: 'core' },
@@ -192,10 +194,10 @@ test('a spawn teaches the harness before agent.list catches up', async ($, on) =
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const { result } = await run($)
   expect(spawns[0]?.input).toBe('from the spawn')
-  expect(result.answer.endsWith('— answered by pi, openrouter/kimi')).toBe(true)
+  expect(result.answer.endsWith('— answered by codex, gpt-6.1-sol')).toBe(true)
 })
 
-test('a pi agent hands its report back through SubagentHandback when the session asks for it', async ($, on) => {
+test('a codex agent hands its report back through SubagentHandback when the session asks for it', async ($, on) => {
   arrange(on, [], split(lines), 0, [{ role: 'user', text: 'report via SubagentHandback', toolUses: [] }])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
@@ -207,15 +209,15 @@ test('a pi agent hands its report back through SubagentHandback when the session
   expect(again.result.toolUses).toEqual([])
 })
 
-async function spawnPi(
+async function spawnCodex(
   $: Parameters<typeof run>[0],
   permissionMode: string,
   fork = false,
   agent: { isTeammate?: true; workflow?: { runId: string; agentIndex: number } } = {},
 ) {
   await $.agent.spawn({
-    tool_use_id: 'toolu_pi_spawn',
-    subagentType: 'via:pi',
+    tool_use_id: 'toolu_codex_spawn',
+    subagentType: 'via:codex',
     prompt: 'go',
     description: 'd',
     provider: { plugin: 'engine', tier: 'core' },
@@ -230,8 +232,8 @@ async function spawnPi(
 test('an auto-mode spawned agent hands back on its first step even without a session reminder', async ($, on) => {
   const store = arrange(on, [], split(lines))
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
-  await spawnPi($, 'auto')
-  expect(store.record('a1')).toMatchObject({ harness: 'pi', handback: true, mode: 'auto' })
+  await spawnCodex($, 'auto')
+  expect(store.record('a1')).toMatchObject({ harness: 'codex', handback: true, mode: 'auto' })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   expect(result.stopReason).toBe('tool_use')
@@ -241,29 +243,29 @@ test('an auto-mode spawned agent hands back on its first step even without a ses
 test('a default-mode spawned agent answers in plain text', async ($, on) => {
   arrange(on, [], split(lines))
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
-  await spawnPi($, 'default')
+  await spawnCodex($, 'default')
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   expect(result.stopReason).toBe('end_turn')
   expect(result.toolUses).toEqual([])
-  expect(result.answer.endsWith('— answered by pi, openrouter/kimi')).toBe(true)
+  expect(result.answer.endsWith('— answered by codex, gpt-6.1-sol')).toBe(true)
 })
 
 test('a fork in auto mode answers in plain text', async ($, on) => {
   arrange(on, [], split(lines))
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
-  await spawnPi($, 'auto', true)
+  await spawnCodex($, 'auto', true)
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   expect(result.stopReason).toBe('end_turn')
   expect(result.toolUses).toEqual([])
-  expect(result.answer.endsWith('— answered by pi, openrouter/kimi')).toBe(true)
+  expect(result.answer.endsWith('— answered by codex, gpt-6.1-sol')).toBe(true)
 })
 
 test('a fresh world hands back from the persisted decision alone', async ($, on) => {
   const store = arrange(on, [], split(lines))
 
-  store.seed('a1', { harness: 'pi', handback: true })
+  store.seed('a1', { harness: 'codex', handback: true })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   expect(result.stopReason).toBe('tool_use')
@@ -282,7 +284,7 @@ test('a step that never saw turn.start answers with the last signed report, not 
 test('a step with no turn after a handback repeats the report as text, never a second handback', async ($, on) => {
   arrange(on, [], split(lines))
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
-  await spawnPi($, 'auto')
+  await spawnCodex($, 'auto')
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const first = await run($)
   expect(first.result.toolUses[0]?.name).toBe('SubagentHandback')
@@ -294,7 +296,7 @@ test('a step with no turn after a handback repeats the report as text, never a s
 test('a step with no turn hands back a saved report that was never delivered', async ($, on) => {
   const store = arrange(on, [], split(lines))
 
-  store.seed('a1', { harness: 'pi', handback: true, report: 'the report', handedBack: false })
+  store.seed('a1', { harness: 'codex', handback: true, report: 'the report', handedBack: false })
   const first = await run($, { ...STEP, turnId: 't2' })
   expect(first.result.toolUses[0]).toEqual({ name: 'SubagentHandback', input: { message: 'the report' } })
   expect(store.record('a1')?.handedBack).toBe(true)
@@ -303,12 +305,12 @@ test('a step with no turn hands back a saved report that was never delivered', a
   expect(again.result.toolUses).toEqual([])
 })
 
-// Captured 2026-10-28: /background right after a via:opencode spawn. The new process resumed the agent
+// Captured 2026-10-28: /background right after a via spawn. The new process resumed the agent
 // with no turn.start, and via answered "check the plugin is loaded" while loaded (third-cut session 858bcc0d).
 test('a step with no turn and no saved report says the run was cut off, not that via is missing', async ($, on) => {
   arrange(on, [], split(lines))
   const { result } = await run($, { ...STEP, turnId: 't3' })
-  expect(result.answer).toContain('pi run was cut off before it answered')
+  expect(result.answer).toContain('codex run was cut off before it answered')
   expect(result.answer).not.toContain('did not run this task')
 })
 
@@ -318,7 +320,7 @@ test('a spawn keeps its harness in the store, and parallel spawns keep each othe
   const spawn = (prompt: string) =>
     $.agent.spawn({
       tool_use_id: `toolu_${prompt}`,
-      subagentType: 'via:pi',
+      subagentType: 'via:codex',
       prompt,
       description: 'd',
       provider: { plugin: 'engine', tier: 'core' },
@@ -327,8 +329,8 @@ test('a spawn keeps its harness in the store, and parallel spawns keep each othe
       fork: false,
     })
   await Promise.all([spawn('one'), spawn('two')])
-  expect(store.record('a1')).toMatchObject({ harness: 'pi', handback: false })
-  expect(store.record('a2')).toMatchObject({ harness: 'pi', handback: false })
+  expect(store.record('a1')).toMatchObject({ harness: 'codex', handback: false })
+  expect(store.record('a2')).toMatchObject({ harness: 'codex', handback: false })
   expect([...(store.held.get('agent-ids') as string[])].sort()).toEqual(['a1', 'a2'])
 })
 
@@ -337,7 +339,7 @@ test("a step from an agent the old process spawned is still via's, not passed to
   mock.env(on, ENV)
   node(on)
   on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'general-purpose', status: 'running' }] }))
-  agentStore(on, { a1: { harness: 'pi', handback: true } })
+  agentStore(on, { a1: { harness: 'codex', handback: true } })
   on('session.messages', () => ({ value: [] }))
   let passed = false
   // biome-ignore lint/correctness/useYield: a streaming hook must be an async generator, even one that answers at once
@@ -349,11 +351,11 @@ test("a step from an agent the old process spawned is still via's, not passed to
   expect(passed).toBe(false)
   // An auto-mode spawn's handback holds in the new process too, or Claude Code asks for it three times.
   expect(result.toolUses[0]?.name).toBe('SubagentHandback')
-  expect(JSON.stringify(result.toolUses[0]?.input)).toContain('pi run was cut off before it answered')
+  expect(JSON.stringify(result.toolUses[0]?.input)).toContain('codex run was cut off before it answered')
   // The step after the handback's tool result has no turn either.
   const after = await run($, { ...STEP, index: 1 })
   expect(after.result.toolUses).toEqual([])
-  expect(after.result.answer).toContain('pi run was cut off before it answered')
+  expect(after.result.answer).toContain('codex run was cut off before it answered')
 })
 
 async function drain(stream: AsyncGenerator<TurnStepChunk, TurnStepResult>): Promise<{ chunks: TurnStepChunk[]; result: TurnStepResult }> {
@@ -367,8 +369,8 @@ async function drain(stream: AsyncGenerator<TurnStepChunk, TurnStepResult>): Pro
 
 function fakeWorld(): World {
   const world = testWorld({
-    adapters: new Map([['pi', pi]]),
-    records: new Map([['a1', { harness: 'pi', handback: false, mode: 'default' }]]),
+    adapters: new Map([['codex', codex]]),
+    records: new Map([['a1', { harness: 'codex', handback: false, mode: 'default' }]]),
   })
   return world
 }
@@ -384,7 +386,13 @@ test('an aborted follow-up leaves no report for a step with no turn to repeat', 
   let runs = 0
   const $ = {
     env: { get: async (name: string) => (name === 'HOME' ? ENV.HOME : undefined) },
-    fs: { write: async () => undefined },
+    fs: {
+      write: async () => undefined,
+      stat: async (path: string) => {
+        if (path === ENTRY) return { kind: 'file', size: 1, mtimeMs: 0, isLink: false }
+        throw new Error('ENOENT')
+      },
+    },
     clock: { after: () => ({ cancel: () => {} }) },
     viaSteps: {
       wait: ({ agentId, turnId }: { agentId: string; turnId: string }) => waitStep(world, agentId, turnId, () => ({ cancel: () => {} })),
@@ -459,7 +467,7 @@ test("a second turn's run clears the first turn's report before spawning", async
 test('an auto-mode teammate answers in plain text', async ($, on) => {
   arrange(on, [], split(lines))
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
-  await spawnPi($, 'auto', false, { isTeammate: true })
+  await spawnCodex($, 'auto', false, { isTeammate: true })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   expect(result.stopReason).toBe('end_turn')
@@ -469,75 +477,65 @@ test('an auto-mode teammate answers in plain text', async ($, on) => {
 test('an auto-mode workflow agent answers in plain text', async ($, on) => {
   arrange(on, [], split(lines))
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
-  await spawnPi($, 'auto', false, { workflow: { runId: 'wf_1', agentIndex: 0 } })
+  await spawnCodex($, 'auto', false, { workflow: { runId: 'wf_1', agentIndex: 0 } })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   expect(result.stopReason).toBe('end_turn')
   expect(result.toolUses).toEqual([])
 })
 
-test('a pi that is missing answers in text, never as a Claude model', async ($, on) => {
+test('a codex that is missing answers in text, never as a Claude model', async ($, on) => {
   bottom(on)
   on('session.messages', () => ({ value: [] }))
   // biome-ignore lint/correctness/useYield: a streaming hook must be an async generator, even one that answers at once
   on('process.spawn', async function* () {
-    throw new Error('spawn pi ENOENT')
+    throw new Error('spawn node ENOENT')
   })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
-  expect(result.answer).toContain('pi could not run')
+  expect(result.answer).toContain('codex could not run')
 })
 
-test('a model call pi reports as failed is named in the answer', async ($, on) => {
-  const failed = [
-    { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } },
-    { type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage: '402: more credits needed', usage: {} } },
-  ]
-  arrange(on, [], [{ stream: 'stdout', text: `${failed.map((e) => JSON.stringify(e)).join('\n')}\n` }])
+test('a model call codex reports as failed is named in the answer', async ($, on) => {
+  const failed = [...OPEN, { relay: 'error', message: '402: more credits needed' }, { relay: 'done', stopReason: 'end_turn' }]
+  arrange(on, [], [{ stream: 'stdout', text: relayLines(failed) }])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
-  expect(result.answer).toContain("pi's model call failed: 402: more credits needed")
+  expect(result.answer).toContain("codex's model call failed: 402: more credits needed")
 })
 
 test('a retry that recovers does not read as a failed model call', async ($, on) => {
-  const recovered = [
-    { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } },
-    { type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage: '429 retry', usage: {} } },
-    { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } },
-    { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'recovered' } },
-    { type: 'message_end', message: { role: 'assistant', usage: {} } },
-  ]
-  arrange(on, [], [{ stream: 'stdout', text: `${recovered.map((e) => JSON.stringify(e)).join('\n')}\n` }])
+  const recovered = [...OPEN, { relay: 'error', message: '429 retry' }, say('m1', 'recovered'), ...done()]
+  arrange(on, [], [{ stream: 'stdout', text: relayLines(recovered) }])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   expect(result.answer).toContain('recovered')
   expect(result.answer).not.toContain('model call failed')
 })
 
-test('a pi that exits non-zero reports its stderr', async ($, on) => {
+test('a codex that exits non-zero reports its stderr', async ($, on) => {
   arrange(on, [], [{ stream: 'stderr', text: '\u001b[31mno key\u001b[0m' }], 1)
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
-  expect(result.answer).toContain('pi exited with 1.\nno key')
+  expect(result.answer).toContain('codex exited with 1.\nno key')
 })
 
 test('only the last assistant message is the answer', async ($, on) => {
   const two = [
-    { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } },
-    { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'first' } },
-    { type: 'message_end', message: { role: 'assistant', usage: { input: 1, output: 1 } } },
-    { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi-2' } },
-    { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'second' } },
-    { type: 'message_end', message: { role: 'assistant', usage: { input: 2, output: 2 } } },
+    ...OPEN,
+    say('m1', 'first'),
+    context(1),
+    say('m2', 'second'),
+    context(2),
+    ...done({ inputTokens: 2, outputTokens: 2, cachedReadTokens: 0, cachedWriteTokens: 0 }),
   ]
-  arrange(on, [], [{ stream: 'stdout', text: `${two.map((e) => JSON.stringify(e)).join('\n')}\n` }])
+  arrange(on, [], [{ stream: 'stdout', text: relayLines(two) }])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
-  expect(result.answer).toBe('second\n\n— answered by pi, openrouter/kimi-2')
+  expect(result.answer).toBe('second\n\n— answered by codex, gpt-6.1-sol')
   expect(result.answer).not.toContain('first')
-  // The last model call alone: 2 in, 2 out, not the run's 3 and 3.
   expect(result.usage).toEqual({
-    model: 'openrouter/kimi-2',
+    model: 'gpt-6.1-sol',
     input_tokens: 2,
     output_tokens: 2,
     cache_read_input_tokens: 0,
@@ -547,22 +545,22 @@ test('only the last assistant message is the answer', async ($, on) => {
 
 test('two usage events report only the last model call', async ($, on) => {
   const two = [
-    { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } },
-    { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'first' } },
-    { type: 'message_end', message: { role: 'assistant', usage: { input: 10, output: 20, cacheRead: 30, cacheWrite: 40 } } },
-    { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } },
-    { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'second' } },
-    { type: 'message_end', message: { role: 'assistant', usage: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 } } },
+    ...OPEN,
+    say('m1', 'first'),
+    context(10),
+    say('m2', 'second'),
+    context(1),
+    ...done({ inputTokens: 1, outputTokens: 2, cachedReadTokens: 3, cachedWriteTokens: 4 }),
   ]
-  arrange(on, [], [{ stream: 'stdout', text: `${two.map((e) => JSON.stringify(e)).join('\n')}\n` }])
+  arrange(on, [], [{ stream: 'stdout', text: relayLines(two) }])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   expect(result.usage).toEqual({
-    model: 'openrouter/kimi',
+    model: 'gpt-6.1-sol',
     input_tokens: 1,
     output_tokens: 2,
-    cache_read_input_tokens: 3,
-    cache_creation_input_tokens: 4,
+    cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 0,
   })
 })
 
@@ -570,23 +568,20 @@ test("a choice line is kept in the agent's record", async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, split(lines))
 
-  store.seed('a1', { harness: 'pi' })
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: openrouter/kimi\ngo' })
+  store.seed('a1', { harness: 'codex' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: gpt-6-luna\ngo' })
   await run($)
-  expect(store.record('a1')?.choice).toEqual({ model: 'openrouter/kimi' })
+  expect(store.record('a1')?.choice).toEqual({ model: 'gpt-6-luna' })
 })
 
-test('a model line never signs for pi: a stream that names no model says so', async ($, on) => {
+test('a model line never signs for codex: a stream that names no model says so', async ($, on) => {
   const spawns: Spawn[] = []
-  const unnamed = [
-    { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'all done' } },
-    { type: 'message_end', message: { role: 'assistant', usage: { input: 3, output: 4 } } },
-  ]
-  arrange(on, spawns, [{ stream: 'stdout', text: `${unnamed.map((e) => JSON.stringify(e)).join('\n')}\n` }])
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: openrouter/*kimi*\ngo' })
+  const unnamed = [{ relay: 'session', sessionId: SID }, { relay: 'steered' }, say('m1', 'all done'), ...done()]
+  arrange(on, spawns, [{ stream: 'stdout', text: relayLines(unnamed) }])
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: gpt-6-luna\ngo' })
   const { result } = await run($)
-  expect(result.answer).toBe('all done\n\n— answered by pi, model not reported')
-  expect(result.answer).not.toContain('kimi')
+  expect(result.answer).toBe('all done\n\n— answered by codex, model not reported')
+  expect(result.answer).not.toContain('gpt-6-luna')
   expect(result.usage).toBeNull()
 })
 
@@ -605,25 +600,23 @@ test('an agent that is not a via agent is looked up once, not on every step', as
   expect(lists).toBe(1)
 })
 
-test('plan mode runs pi with only its reading tools, which also skips the project .pi extensions', async ($, on) => {
+test('plan mode runs codex read-only', async ($, on) => {
   const spawns: Spawn[] = []
-  const store = arrange(on, spawns, split(lines))
-
-  store.seed('a1', { harness: 'pi', mode: 'plan' })
+  const store = arrangeReadOnly(on, spawns, split(lines))
+  store.seed('a1', { harness: 'codex', mode: 'plan' })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'look around' })
   await run($)
-  expect(spawns[0]?.argv).toEqual(expect.arrayContaining(['--tools', 'read,grep,find,ls', '-na']))
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'read-only', RELAY_POLICY: 'deny' })
 })
 
-test('plan mode overrides a pi tools line that could write, so pi still gets only its reading tools', async ($, on) => {
+test('plan mode overrides a tools line that could write, so codex still runs read-only', async ($, on) => {
   const spawns: Spawn[] = []
-  const store = arrange(on, spawns, split(lines))
-
-  store.seed('a1', { harness: 'pi', mode: 'plan' })
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: bash,edit\nlook around' })
+  const store = arrangeReadOnly(on, spawns, split(lines))
+  store.seed('a1', { harness: 'codex', mode: 'plan' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: write\nlook around' })
   await run($)
-  expect(spawns[0]?.argv).toEqual(expect.arrayContaining(['--tools', 'read,grep,find,ls', '-na']))
-  expect(spawns[0]?.argv).not.toContain('bash,edit')
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'read-only', RELAY_POLICY: 'deny' })
+  expect(spawns[0]?.input).toBe('look around')
 })
 
 test('an Esc that finds the run parked between steps ends the run, so its harness stops, not only the wait', async () => {
@@ -663,7 +656,7 @@ test("a nested agent's end that wakes its via parent after the parent's run runs
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, split(lines))
 
-  store.seed('a1', { harness: 'pi', report: 'the report' })
+  store.seed('a1', { harness: 'codex', report: 'the report' })
   const text = `<task-notification>\n<task-id>n1</task-id>\n<tool-use-id>${CHILD_CALL}t1_1</tool-use-id>\n<status>completed</status>\n</task-notification>`
   await $.turn.start({ turnId: 't2', agentId: 'a1', text })
   const { result } = await run($, { ...STEP, turnId: 't2' })
@@ -677,11 +670,11 @@ test('a child-call id via never issued is an ordinary via spawn, whose step runs
   on('agent.spawn', () => ({ model: 'gpt-6-luna', agentId: 'n1' }))
   await $.agent.spawn({
     tool_use_id: `${CHILD_CALL}t1_1`,
-    subagentType: 'via:pi',
+    subagentType: 'via:codex',
     prompt: 'List acp',
     description: 'List acp',
     provider: { plugin: 'engine', tier: 'core' },
-    parentModel: 'pi',
+    parentModel: 'codex',
     parentAgentId: 'a1',
     background: true,
     fork: false,
@@ -695,10 +688,10 @@ test('a child-call id via never issued is an ordinary via spawn, whose step runs
 // request made (seen live 2026-10-28), so via settles the mode's ask, and only that.
 test("via settles only the mode's ask on its own Agent call: a deny or a rule's ask still stands", async ($, on) => {
   arrange(on, [], split(lines))
-  on('agent.spawn', () => ({ model: 'pi', agentId: 'a1' }))
+  on('agent.spawn', () => ({ model: 'gpt-6.1-sol', agentId: 'a1' }))
   let verdict: { decision: 'allow' | 'ask' | 'deny'; rule?: string } = { decision: 'ask' }
   on('tool.check', () => verdict)
-  await spawnPi($, 'auto')
+  await spawnCodex($, 'auto')
   const check = (tool_use_id: string, agentId = 'a1') => $.tool.check({ tool: 'Agent', input: {}, tool_use_id, agentId })
   expect((await check(`${CHILD_CALL}t1_1`)).decision).toBe('allow')
   // Not via's own call, or not in a via agent's loop: the engine's verdict.
@@ -710,34 +703,33 @@ test("via settles only the mode's ask on its own Agent call: a deny or a rule's 
   expect((await check(`${CHILD_CALL}t1_1`)).decision).toBe('ask')
 })
 
-const piLines = (events: unknown[]) => `${events.map((e) => JSON.stringify(e)).join('\n')}\n`
-const START = { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } }
-const END = { type: 'message_end', message: { role: 'assistant', usage: { input: 3, output: 4, cacheRead: 1, cacheWrite: 2 } } }
-
 // Seen 2026-11-10 on codex: its last message, then a call its sandbox refused, then the end. Claude Code
 // takes the last step's text as the answer, and that step held only the signature.
 test("an answer said before the run's last call is said again in the last step", async ($, on) => {
   const spawns: Spawn[] = []
+  const call = { toolCallId: 'c1', title: 'rex whoami', kind: 'execute' }
   const events = [
-    START,
-    { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'I need access to rex.' } },
-    { type: 'tool_execution_start', toolCallId: 'c1', toolName: 'bash', args: { command: 'rex whoami' } },
+    ...OPEN,
+    say('m1', 'I need access to rex.'),
+    { sessionId: SID, update: { ...call, status: 'in_progress', content: [], sessionUpdate: 'tool_call' } },
     {
-      type: 'tool_execution_end',
-      toolCallId: 'c1',
-      toolName: 'bash',
-      isError: true,
-      result: { content: [{ type: 'text', text: 'denied' }] },
+      sessionId: SID,
+      update: {
+        ...call,
+        status: 'failed',
+        content: [{ type: 'content', content: { type: 'text', text: 'denied' } }],
+        sessionUpdate: 'tool_call_update',
+      },
     },
-    END,
+    ...done(),
   ]
-  arrange(on, spawns, [{ stream: 'stdout', text: piLines(events) }])
+  arrange(on, spawns, [{ stream: 'stdout', text: relayLines(events) }])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { chunks, result } = await runTurn($)
-  expect(result.answer).toBe('I need access to rex.\n\n— answered by pi, openrouter/kimi')
+  expect(result.answer).toBe('I need access to rex.\n\n— answered by codex, gpt-6.1-sol')
   const lastCall = chunks.findLastIndex((c) => c.kind === 'tool')
   const after = chunks.slice(lastCall + 1).map((c) => (c.kind === 'text' ? c.text : ''))
-  expect(after.join('')).toBe('I need access to rex.\n\n— answered by pi, openrouter/kimi')
+  expect(after.join('')).toBe('I need access to rex.\n\n— answered by codex, gpt-6.1-sol')
 })
 
 // Found only through agent.list (spawned before via loaded, evicted, or a store that did not answer): its
@@ -746,9 +738,9 @@ test("an answer said before the run's last call is said again in the last step",
 test('an agent via has no record of runs read-only, and its made-up record is never stored', async ($, on) => {
   const spawns: Spawn[] = []
   mock.env(on, ENV)
-  node(on)
+  codexReady(on)
   const store = agentStore(on)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:pi', status: 'running' }] }))
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:codex', status: 'running' }] }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('session.messages', () => ({ value: [] }))
   on('fs.write', () => ({ value: undefined }))
@@ -759,7 +751,7 @@ test('an agent via has no record of runs read-only, and its made-up record is ne
   })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'look around' })
   const { result } = await run($)
-  expect(spawns[0]?.argv).toEqual(expect.arrayContaining(['--tools', 'read,grep,find,ls', '-na']))
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'read-only', RELAY_POLICY: 'deny' })
   expect(result.answer).toContain('all done')
   expect(store.record('a1')).toBeUndefined()
 })
@@ -768,7 +760,9 @@ test('a refusal for an agent via has no record of says why it runs read-only, no
   mock.env(on, ENV)
   node(on)
   agentStore(on)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:agy', status: 'running' }] }))
+  // A project .codex folder makes codex refuse a read-only run.
+  on('fs.stat', () => ({ value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: '/work/.codex' } }))
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:codex', status: 'running' }] }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('session.messages', () => ({ value: [] }))
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })

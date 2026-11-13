@@ -6,7 +6,7 @@ import { childRun } from './children'
 import { deliver, HANDBACK_TOOL, handbackAsked, respond, textChunks } from './handback'
 import { relayReady } from './install'
 import { cachedModels } from './models'
-import { helpOf, isModel, promptOf } from './prompt'
+import { helpOf, promptOf } from './prompt'
 import { type AgentRecord, recordOf, updateRecord } from './record'
 import { cutOff, type RunResult, run } from './run'
 import { openInbox } from './steer'
@@ -66,15 +66,6 @@ async function foundAbove(
     prefix += '../'
   }
   return 'unchecked'
-}
-
-async function probeModel($: Engine, adapter: Adapter, choice: Choice, session?: string): Promise<string | undefined> {
-  if (!adapter.probe) return undefined
-  const env = adapter.probe.env?.(choice)
-  const asked = await $.process
-    .run(adapter.probe.argv(choice, session), { timeoutMs: 15_000, ...(env ? { env } : {}) })
-    .catch(() => undefined)
-  return asked?.exitCode === 0 ? adapter.probe.model(asked.stdout) : undefined
 }
 
 // A guard that cannot prove a read-only run safe refuses it; the string says why.
@@ -188,18 +179,13 @@ async function* begin(
   record: AgentRecord,
   turn: Turn,
 ): AsyncGenerator<TurnStepChunk, TurnStepResult | Job> {
-  const defaultModel = adapter.defaultModel ? w.defaultModel : ''
-  if (defaultModel && !isModel(defaultModel)) {
-    const bad = `The via plugin's defaultModel setting ${JSON.stringify(defaultModel)} is not a ${adapter.name} --model pattern.`
-    return yield* respond(e, textChunks(bad), bad)
-  }
   const asked = promptOf(turn.prompt, adapter)
   if (asked.help) {
-    const help = helpOf(adapter, await cachedModels($, adapter, w.defaultModel))
+    const help = helpOf(adapter, await cachedModels($, adapter))
     return yield* respond(e, textChunks(help), help)
   }
   if (asked.error !== undefined) {
-    const bad = `${asked.error}\n\n${helpOf(adapter, await cachedModels($, adapter, w.defaultModel))}`
+    const bad = `${asked.error}\n\n${helpOf(adapter, await cachedModels($, adapter))}`
     return yield* respond(e, textChunks(bad), bad)
   }
 
@@ -215,19 +201,12 @@ async function* begin(
 
   // What the person allows Claude itself, as the spawn carried it: plan mode is read-only here too.
   const mode = record.mode as Mode
-  const withModel: Choice = merged.model ? merged : { ...merged, ...(defaultModel ? { model: defaultModel } : {}) }
   // An agent with no record runs read-only (adapterOf): its refusals say so, not that the person chose it.
   const anyway = record.rebuilt
     ? `via has no record of the permission mode this agent was spawned with, so it runs read-only. Start a new agent to run it with your current mode.`
     : 'To run it anyway, start a new agent without `tools: read`, outside plan mode; or ask a harness that can enforce read-only.'
-  if (mode === 'plan' && adapter.readOnly === 'none') {
-    const refused = record.rebuilt
-      ? `${adapter.name} cannot run read-only: it has no read-only mode that via can enforce. ${anyway}`
-      : `${adapter.name} cannot run in plan mode: it has no read-only mode that via can enforce. Leave plan mode to run it, or ask a harness that can enforce read-only.`
-    return yield* respond(e, textChunks(refused), refused)
-  }
-  // Plan mode is read-only whatever tools line the prompt carries: a pi list such as `bash` would run commands.
-  const chosen: Choice = mode === 'plan' ? { ...withModel, tools: adapter.tools?.[0] ?? 'read,grep,find,ls' } : withModel
+  // Plan mode is read-only whatever tools line the prompt carries.
+  const chosen: Choice = mode === 'plan' ? { ...merged, tools: adapter.tools[0] } : merged
   const unsafe = chosen.tools === 'read' ? adapter.unsafeReadOnly : undefined
   const ownHome = unsafe?.own ? (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) : undefined
   const own = ownHome ? (await $.fs.stat(`${ownHome}/${unsafe?.folder}`, { resolve: true }).catch(() => undefined))?.realPath : undefined
@@ -246,8 +225,6 @@ async function* begin(
   }
   const ready = await relayReady(w, $, adapter, w.latest.has(adapter.name))
   if (typeof ready === 'string') return yield* respond(e, textChunks(ready), ready)
-  const early = adapter.probe && !adapter.probe.after ? probeModel($, adapter, chosen) : undefined
-  const probe = (latest: string | undefined) => early ?? (latest ? probeModel($, adapter, chosen, latest) : Promise.resolve(undefined))
   // Only this run's answer may answer a later step that runs nothing: an aborted run leaves none.
   await updateRecord(w, $, agentId, { report: '', handedBack: false })
   const abort = new AbortController()
@@ -269,7 +246,6 @@ async function* begin(
       mode,
       installed: ready.installed,
       guard,
-      probe,
       signal: abort.signal,
     }),
   }
@@ -285,22 +261,21 @@ type Drive = {
   prompt: string
   chosen: Choice
   mode: Mode
-  installed: string | undefined
+  installed: string
   guard: Readonly<Record<string, string>> | undefined
-  probe: (latest: string | undefined) => Promise<string | undefined>
   signal: AbortSignal
 }
 
 async function* drive(w: World, $: EngineInterface, d: Drive): AsyncGenerator<TurnStepChunk | Mark, TurnStepResult> {
-  const { adapter, e, turn, agentId, record, chosen, mode, installed, guard, probe, signal } = d
+  const { adapter, e, turn, agentId, record, chosen, mode, installed, guard, signal } = d
   let prompt = d.prompt
   let block = 0
   let result: RunResult
-  const models = chosen.model ? await cachedModels($, adapter, w.defaultModel) : []
+  const models = chosen.model ? await cachedModels($, adapter) : []
   // An interrupted run is followed at once by its message, on the same session.
   for (;;) {
     const session = record.session
-    const inbox = adapter.steer ? await openInbox($, adapter.name, agentId, w.inboxes) : undefined
+    const inbox = await openInbox($, adapter.name, agentId, w.inboxes)
     result = yield* run(w, adapter, $, {
       agentId,
       choice: chosen,
@@ -313,7 +288,6 @@ async function* drive(w: World, $: EngineInterface, d: Drive): AsyncGenerator<Tu
       models,
       block,
       guard,
-      probe,
       // Saved the moment the harness issues it: a reload mid-run must not lose the session.
       save: async (id) => {
         if (id !== session) await updateRecord(w, $, agentId, { session: id })

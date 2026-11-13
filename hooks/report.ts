@@ -1,5 +1,4 @@
 import type { TurnStepChunk, TurnUsage } from 'claude-code'
-import type { Choice } from '../types'
 import type { Adapter, Usage } from './adapter'
 import type { Inbox } from './steer'
 import { undeliveredNotice } from './steer'
@@ -10,7 +9,6 @@ export type Finished = { signed: string; usage: TurnUsage | null; chunks: TurnSt
 
 export function finish(args: {
   readonly adapter: Adapter
-  readonly choice: Choice
   readonly notices: readonly string[]
   readonly stopped: 'limit' | undefined
   readonly timeoutMinutes: number
@@ -48,8 +46,7 @@ export function finish(args: {
     report = partial ? `${partial}\n\n${undelivered}` : undelivered
     say(`\n\n${undelivered}`)
   }
-  const requested = !args.failure && !args.answeredBy ? args.adapter.model(args.choice) : undefined
-  const named = args.failure ? '' : args.answeredBy || requested || ''
+  const named = args.failure ? '' : args.answeredBy
   const usage: TurnUsage | null = named
     ? {
         model: named,
@@ -62,7 +59,7 @@ export function finish(args: {
   const answer = report.trim()
   // A genuine answer is always signed; an unknown model is said, never guessed.
   const signedBy = args.stopped === undefined && !args.failure
-  const by = named === '' ? 'model not reported' : requested === named ? `${named} (requested)` : named
+  const by = named === '' ? 'model not reported' : named
   const line = `\n\n${answeredBy(name, by)}`
   const signed = signedBy ? `${answer}${line}` : answer
   if (signedBy) say(line)

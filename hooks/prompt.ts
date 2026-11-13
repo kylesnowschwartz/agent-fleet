@@ -1,7 +1,6 @@
 import type { HelpAdapter, PromptAdapter } from './adapter'
 
-// A model never starts with '-': passed as its own argument, it would read as a flag. A pi tool list may
-// (-bash,read removes bash), since it always follows --tools.
+// A model never starts with '-': passed as its own argument, it would read as a flag.
 const VALUE = { model: /^[A-Za-z0-9_.:/*~@+][A-Za-z0-9_.:/*~@+-]*$/, tools: /^[A-Za-z0-9_*+,:.-]+$/, thinking: /^\S+$/ }
 type PromptKey = keyof typeof VALUE
 const NEUTRAL_LINE = /^(model|tools|thinking):[ \t]*(.*?)[ \t]*$/
@@ -19,7 +18,7 @@ export type PromptSpec = {
 
 export const isModel = (value: string) => VALUE.model.test(value)
 
-// pi and OpenCode list hundreds: the help names the first, and the harness's own command finds the rest.
+// A harness may list hundreds: the help names the first, and the harness's own command finds the rest.
 const LISTED = 30
 
 function helpName(line: string, adapter: PromptAdapter): boolean {
@@ -63,9 +62,7 @@ export function promptOf(text: string, adapter: PromptAdapter): PromptSpec {
         return bad(`${label} must be one of ${adapter.thinking.join(', ')}; got ${JSON.stringify(value)}.`)
       asked.thinking ??= value
     } else if (key === 'tools') {
-      if (adapter.readOnly === 'none') return bad(`${adapter.name} cannot enforce read-only tools, so a tools line is refused.`)
-      if (adapter.tools && !adapter.tools.includes(value))
-        return bad(`${label} must be one of ${adapter.tools.join(', ')}; got ${JSON.stringify(value)}.`)
+      if (!adapter.tools.includes(value)) return bad(`${label} must be one of ${adapter.tools.join(', ')}; got ${JSON.stringify(value)}.`)
       asked.tools ??= value
     } else {
       asked.model ??= value
@@ -83,29 +80,15 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[]): string 
   const offered = shown.length > 0 ? ` ${name} offers ${shown.join(', ')}${more}.` : ''
   const lines = [
     `${name} prompt lines: put them at the top of the prompt, one per line, before the task. Each holds for this agent's later messages until a new line replaces it.`,
-    `model: <pattern>    passed to ${adapter.bin} as its model.${offered}${adapter.models ? ` ${adapter.models}` : ''}`,
+    `model: <pattern>    passed to ${adapter.bin} as its model.${offered}`,
   ]
-  if (adapter.readOnly === 'none') lines.push(`tools:              refused: ${name} cannot enforce read-only tools.`)
-  else if (adapter.tools)
-    lines.push(`tools: read|write   read: ${name} runs read-only and cannot edit files. write, or no tools line: it can.`)
-  else
-    lines.push(
-      `tools: <list>       passed to ${name} as its tool list: a list of only read, grep, find, ls is read-only; any other, such as -bash,read, can edit and loads the project's .pi extensions.`,
-    )
+  lines.push(`tools: read|write   read: ${name} runs read-only and cannot edit files. write, or no tools line: it can.`)
   if (adapter.thinking.length > 0)
     lines.push(`thinking: <level>   passed to ${name} as its thinking level: ${adapter.thinking.join(', ')}.`)
   else lines.push(`thinking:           refused: ${name} takes no thinking level.`)
-  lines.push(
-    adapter.defaultModel
-      ? `Model precedence: a model line, then the plugin's defaultModel setting, then ${name}'s own default.`
-      : `Model precedence: a model line, then ${name}'s own default.`,
-  )
-  lines.push(
-    adapter.steer
-      ? 'A message to a running agent reaches it at its next step; a message to an idle agent is a follow-up.'
-      : 'Messages to an agent are follow-ups: this harness takes no mid-run steering.',
-  )
-  if (adapter.steer) lines.push('A message starting interrupt: stops the current step and runs at once.')
+  lines.push(`Model precedence: a model line, then ${name}'s own default.`)
+  lines.push('A message to a running agent reaches it at its next step; a message to an idle agent is a follow-up.')
+  lines.push('A message starting interrupt: stops the current step and runs at once.')
   lines.push(`A genuine answer ends with — answered by ${name}, <model>. Example:`)
   if (models[0]) lines.push(`model: ${models[0]}`)
   if (adapter.thinking.includes('high')) lines.push('thinking: high')
@@ -114,10 +97,9 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[]): string 
 }
 
 export function descriptionOf(adapter: HelpAdapter, models: readonly string[]): string {
-  const top = models[0] ? [`\`model: ${models[0]}\``] : []
-  if (adapter.readOnly !== 'none') top.push('`tools: read`')
+  const top = models[0] ? [`\`model: ${models[0]}\``, '`tools: read`'] : ['`tools: read`']
   if (adapter.thinking.length > 0) top.push('`thinking: high`')
-  const steer = adapter.steer ? ' SendMessage steers it mid-run; one starting `interrupt:` stops its current step first.' : ''
+  const steer = ' SendMessage steers it mid-run; one starting `interrupt:` stops its current step first.'
   return `${adapter.about} Top lines: ${top.join(' ')}. \`via-help\` for more.${steer}`
 }
 

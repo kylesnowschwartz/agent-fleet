@@ -16,7 +16,6 @@ export type World = Steps &
   Records &
   Installs & {
     adapters: ReadonlyMap<string, Adapter>
-    defaultModel: string
     latest: ReadonlySet<string> // harnesses whose ACP adapter installs the newest, not the pinned one
     timeoutMinutes: number
     turns: Map<string, Turn>

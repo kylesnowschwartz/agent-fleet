@@ -61,11 +61,8 @@ export const codex = {
       }
     },
   },
-  readOnly: 'enforced',
   tools: ['read', 'write'], // write: the same as no tools line, which an agent may not think to leave out
   thinking: THINKING,
-  steer: true,
-  defaultModel: false,
   // codex-acp and its whole dependency tree, locked with integrity hashes in relay/codex-acp.
   relay: {
     install: {
@@ -107,7 +104,6 @@ export const codex = {
     const readOnly = codexMode(choice, mode).agentMode === 'read-only'
     // Fail closed: without the guard, MCP servers would run outside the read-only sandbox.
     if (readOnly && guard === undefined) throw new Error('codex cannot prove read-only without its MCP guard')
-    if (installed === undefined) throw new Error('codex-acp is not installed')
     return acpStart(CODEX, {
       root,
       prompt,
@@ -122,8 +118,6 @@ export const codex = {
     })
   },
   events: () => relayEvents(),
-  // The relay names the model the session runs on.
-  model: () => undefined,
   failure: (_exit, stderr) =>
     sessionLost(stderr)
       ? {

@@ -1,23 +1,22 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { drawCall, drawGroup, NO_OUTPUT } from '../hooks/acp/render'
-import { pi } from '../hooks/adapters/pi'
+import { codex } from '../hooks/adapters/codex'
 import { stepOf } from '../hooks/progress'
 import { run as runHook } from '../hooks/run'
-import { ENV, hang, hold, run, type Spawn, testWorld, type Write } from './helpers'
+import { done, ENTRY, ENV, hang, hold, run, SID, type Spawn, say, testWorld, type Write } from './helpers'
 
-const START = { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } }
-// No call id: a text line, as agy sends, which feeds the panel row. pi's calls carry ids and become steps
-// instead (tests/adapters/pi.test.ts pins that pi emits no text line for them).
-const TOOL = { type: 'tool_execution_start', toolName: 'bash', args: { command: 'npm test' } }
-const END = { type: 'message_end', message: { role: 'assistant', usage: { input: 1, output: 1 } } }
-const TEXT = { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'done' } }
+const START = { relay: 'session', sessionId: SID }
+// The relay's interrupt line is a text tool line, which feeds the panel row; codex's own calls are steps.
+const TOOL = { relay: 'interrupted' }
+const END = done()[0]
+const TEXT = say('m1', 'done')
 const ROW = '/home/u/.claude/via/rows/a1.jsonl'
 const rows = (writes: Write[]) => writes.filter((write) => write.path === ROW).map((write) => write.text)
 
 async function spawn($: Parameters<typeof run>[0], description: string) {
   await $.agent.spawn({
     tool_use_id: 'toolu_spawn',
-    subagentType: 'via:pi',
+    subagentType: 'via:codex',
     prompt: 'run the tests',
     description,
     provider: { plugin: 'engine', tier: 'core' },
@@ -38,7 +37,7 @@ test('a running via agent writes its latest step to its agent-panel row', async 
   const pending = run($)
   await clock.settle()
   expect(writes.filter((write) => write.path === ROW).at(-1)?.text).toBe(
-    `${JSON.stringify({ id: 'a1', content: 'via:pi · run the tests · ▸ bash: {"command":"npm test"} · 1 step' })}\n`,
+    `${JSON.stringify({ id: 'a1', content: 'via:codex · run the tests · ▸ interrupted · 1 step' })}\n`,
   )
   release()
   await pending
@@ -59,19 +58,18 @@ test('a finished via agent clears its agent-panel row', async ($, on) => {
   expect(writes.filter((write) => write.path === ROW).at(-1)?.text).toBe('')
 })
 
-test('a description and tool name with escape sequences reach the row without control characters', async ($, on) => {
+test('a description with escape sequences reaches the row without control characters', async ($, on) => {
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
-  const evil = { ...TOOL, toolName: 'bash\u001b[2J\u0007' }
-  const { release } = hold(on, spawns, writes, [START, evil], [TEXT, END])
+  const { release } = hold(on, spawns, writes, [START, TOOL], [TEXT, END])
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
   await spawn($, 'run\u001b[2J tests')
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
   const content = (JSON.parse(writes.filter((write) => write.path === ROW).at(-1)?.text ?? '""') as { content: string }).content
-  expect(content).toBe('via:pi · run[2J tests · ▸ bash[2J: {"command":"npm test"} · 1 step')
+  expect(content).toBe('via:codex · run[2J tests · ▸ interrupted · 1 step')
   expect(content).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/)
   release()
   await pending
@@ -89,7 +87,7 @@ test('a run starts by clearing its agent-panel row, before its first step', asyn
   await clock.settle()
   const rows = writes.filter((write) => write.path === ROW)
   expect(rows[0]?.text).toBe('')
-  expect(rows[1]?.text).toContain('▸ bash')
+  expect(rows[1]?.text).toContain('▸ interrupted')
   release()
   await pending
 })
@@ -101,13 +99,13 @@ test('an aborted run clears its agent-panel row', async () => {
   const step = new Promise<void>((resolve) => {
     stepped = resolve
   })
-  const world = testWorld({ adapters: new Map([['pi', pi]]) })
+  const world = testWorld({ adapters: new Map([['codex', codex]]) })
   const $ = {
     env: { get: async (name: string) => (name === 'HOME' ? '/home/u' : undefined) },
     fs: {
       write: async (path: string, text: string) => {
         writes.push({ path, text })
-        if (text.includes('▸ bash')) stepped()
+        if (text.includes('▸ interrupted')) stepped()
       },
     },
     clock: { after: () => ({ cancel: () => {} }) },
@@ -132,15 +130,16 @@ test('an aborted run clears its agent-panel row', async () => {
     session: undefined,
     guard: undefined,
     mode: 'default' as const,
+    installed: ENTRY,
   }
-  const stream = runHook(world, pi, $, { ...input, probe: async () => undefined, save: async () => {} })
+  const stream = runHook(world, codex, $, { ...input, save: async () => {} })
   const pending = (async () => {
     for (;;) if ((await stream.next()).done) return
   })()
   await step
   stop.abort()
   await pending
-  expect(rows(writes)).toEqual(['', expect.stringContaining('▸ bash'), ''])
+  expect(rows(writes)).toEqual(['', expect.stringContaining('▸ interrupted'), ''])
 })
 
 test('a run stopped at the time limit clears its agent-panel row', async ($, on) => {
@@ -153,7 +152,7 @@ test('a run stopped at the time limit clears its agent-panel row', async ($, on)
   await clock.settle()
   await clock.advance(30 * 60 * 1000)
   await pending
-  expect(rows(writes).slice(-2)).toEqual([expect.stringContaining('▸ bash'), ''])
+  expect(rows(writes).slice(-2)).toEqual([expect.stringContaining('▸ interrupted'), ''])
 })
 
 test('an empty description leaves out its agent-panel row segment', async ($, on) => {
@@ -167,7 +166,7 @@ test('an empty description leaves out its agent-panel row segment', async ($, on
   const pending = run($)
   await clock.settle()
   const row = writes.filter((write) => write.path === ROW).at(-1)?.text ?? ''
-  expect((JSON.parse(row) as { content: string }).content).toBe('via:pi · ▸ bash: {"command":"npm test"} · 1 step')
+  expect((JSON.parse(row) as { content: string }).content).toBe('via:codex · ▸ interrupted · 1 step')
   release()
   await pending
 })
@@ -285,7 +284,7 @@ test('a folded run of harness calls is counted by what each did, in the order ea
 
 test('a run ended from outside while parked between pieces stops its harness', async () => {
   let killed = false
-  const world = testWorld({ adapters: new Map([['pi', pi]]) })
+  const world = testWorld({ adapters: new Map([['codex', codex]]) })
   const $ = {
     env: { get: async () => undefined },
     fs: { write: async () => {} },
@@ -303,8 +302,15 @@ test('a run ended from outside while parked between pieces stops its harness', a
     },
     plugin: { root: '/' },
   } as unknown as Parameters<typeof runHook>[2]
-  const input = { agentId: 'a1', choice: {}, prompt: 'go', signal: new AbortController().signal, mode: 'default' as const }
-  const stream = runHook(world, pi, $, { ...input, probe: async () => undefined, save: async () => {} } as never)
+  const input = {
+    agentId: 'a1',
+    choice: {},
+    prompt: 'go',
+    signal: new AbortController().signal,
+    mode: 'default' as const,
+    installed: ENTRY,
+  }
+  const stream = runHook(world, codex, $, { ...input, save: async () => {} } as never)
   // Parked at its first chunk, as after a step that read this far; then ended, as endJob or an Esc does.
   await stream.next()
   await stream.return(undefined as never)

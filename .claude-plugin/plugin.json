@@ -8,12 +8,6 @@
   "license": "MIT",
   "types": "./types/index.d.ts",
   "userConfig": {
-    "defaultModel": {
-      "type": "string",
-      "title": "Default pi model",
-      "description": "pi --model pattern used when a prompt has no model: line. Empty: pi's own default (defaultModel in ~/.pi/agent/settings.json).",
-      "default": ""
-    },
     "timeoutMinutes": {
       "type": "number",
       "title": "Time limit (minutes)",

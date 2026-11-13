@@ -12,20 +12,32 @@ export const STUB = {
   name: 'stub',
   bin: 'stub',
   about: 'stub CLI agent.',
-  readOnly: 'none',
+  tools: ['read', 'write'],
   thinking: ['low', 'high'],
-  steer: false,
-  defaultModel: false,
 } as const
 export type Spawn = { argv: string[]; input: string | undefined; env?: Record<string, string> }
 export type Write = { path: string; text: string }
-const AGENT = { id: 'a1', description: 'x', type: 'via:pi', status: 'running' } as const
+const AGENT = { id: 'a1', description: 'x', type: 'via:codex', status: 'running' } as const
+// The pinned codex-acp, which bottom() reports as installed.
+export const INSTALL = '/home/u/.claude/via/acp/codex-acp-2.6.0'
+export const ENTRY = `${INSTALL}/node_modules/@agentclientprotocol/codex-acp/dist/index.js`
+export const SID = 'codex-s1'
+// The relay's lines for a codex session's text, as relay/relay.mjs writes them.
+export const say = (messageId: string, text: string) => ({
+  sessionId: SID,
+  update: { content: { text, type: 'text' }, messageId, sessionUpdate: 'agent_message_chunk' },
+})
+export const done = (usage = { inputTokens: 3, outputTokens: 4, cachedReadTokens: 1, cachedWriteTokens: 2 }) => [
+  { relay: 'prompt_done', stopReason: 'end_turn', usage: { totalTokens: 10, thoughtTokens: 0, ...usage } },
+  { relay: 'done', stopReason: 'end_turn' },
+]
 const EVENTS = [
-  { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } },
-  { type: 'tool_execution_start', toolName: 'bash', args: { command: 'ls' } },
-  { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'all ' } },
-  { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'done' } },
-  { type: 'message_end', message: { role: 'assistant', usage: { input: 3, output: 4, cacheRead: 1, cacheWrite: 2 } } },
+  { relay: 'session', sessionId: SID },
+  { relay: 'model', name: 'gpt-6.1-sol' },
+  { relay: 'steered' },
+  say('m1', 'all '),
+  say('m1', 'done'),
+  ...done(),
 ]
 
 export async function run($: TestDollar, step: typeof STEP = STEP) {
@@ -55,9 +67,9 @@ export async function runTurn($: TestDollar, step: typeof STEP = STEP) {
   }
 }
 
-export function expectPiSpawn(spawn: Spawn | undefined, root: string, extra: string[] = []) {
-  expect(spawn?.argv).toEqual(['pi', '-p', '--mode', 'json', '--session-id', 'pi-a1', '-e', `${root}/pi-extension/inbox.ts`, ...extra])
-  expect(spawn?.env).toEqual({ PI_INBOX: '/home/u/.claude/via/inbox/pi-a1.jsonl' })
+export function expectCodexSpawn(spawn: Spawn | undefined, root: string) {
+  expect(spawn?.argv).toEqual(['node', `${root}/relay/relay.mjs`, '--', 'node', ENTRY])
+  expect(spawn?.env).toMatchObject({ RELAY_INBOX: '/home/u/.claude/via/inbox/codex-a1.jsonl', CODEX_PATH: 'codex' })
 }
 
 export const ENV = { TMPDIR: '/tmp', HOME: '/home/u' }
@@ -73,8 +85,14 @@ export function bottom(on: TestOn, writes?: Write[] | 'reject', env: Record<stri
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e, next) => next(e))
   node(on, version)
+  // codex-acp is installed; no folder holds a project .codex.
+  on('fs.stat', (_, e, next) => {
+    if (e.path === ENTRY) return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
+    if (e.path.endsWith('/.codex')) throw new Error('ENOENT')
+    return next(e)
+  })
   // The record a1's spawn left: an agent with none would run read-only, its mode unknown.
-  return agentStore(on, { a1: { harness: 'pi' } })
+  return agentStore(on, { a1: { harness: 'codex' } })
 }
 
 // Every harness checks Node first, for the step server: a current one, and anything else run passes on.
@@ -109,8 +127,10 @@ export const split = (text: string) => [
 export const lines = `${EVENTS.map((e) => JSON.stringify(e)).join('\n')}\n`
 
 const HALF = [
-  { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } },
-  { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'half an answer' } },
+  { relay: 'session', sessionId: SID },
+  { relay: 'model', name: 'gpt-6.1-sol' },
+  { relay: 'steered' },
+  say('m1', 'half an answer'),
 ]
 
 export function hang(on: TestOn, spawns: Spawn[], writes?: Write[], env: Record<string, string> = ENV, events: unknown[] = HALF) {
@@ -148,7 +168,6 @@ export function hold(on: TestOn, spawns: Spawn[], writes: Write[], before: unkno
 export function testWorld(given: Partial<World> = {}): World {
   return {
     adapters: new Map(),
-    defaultModel: '',
     latest: new Set(),
     timeoutMinutes: 30,
     turns: new Map(),
@@ -191,7 +210,7 @@ export function agentStore(on: TestOn, records: Record<string, Partial<AgentReco
     record: (id: string) => held.get(`agent:${id}`) as AgentRecord | undefined,
     // What another process, or the spawn, left for this agent.
     seed: (id: string, record: Partial<AgentRecord>) => {
-      held.set(`agent:${id}`, { handback: false, mode: 'default', harness: 'pi', ...(held.get(`agent:${id}`) as object), ...record })
+      held.set(`agent:${id}`, { handback: false, mode: 'default', harness: 'codex', ...(held.get(`agent:${id}`) as object), ...record })
     },
     held,
   }

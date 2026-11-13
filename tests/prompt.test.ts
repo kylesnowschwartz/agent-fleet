@@ -1,124 +1,141 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, type TestBody, test } from 'claude-code/testing'
 
-import { agy } from '../hooks/adapters/agy'
 import { codex } from '../hooks/adapters/codex'
-import { opencode } from '../hooks/adapters/opencode'
-import { pi } from '../hooks/adapters/pi'
 import { descriptionOf, helpOf, nearestModels, promptOf } from '../hooks/prompt'
 import { unwrapped } from '../hooks/register'
+import { agentStore, arrange, ENTRY, ENV, expectCodexSpawn, lines, NODE, ROOT, run, type Spawn, STEP, STUB, split } from './helpers'
 
-const HELP = helpOf(pi, [])
+type TestOn = Parameters<TestBody>[1]
 
-import { arrange, expectPiSpawn, lines, ROOT, run, type Spawn, STEP, STUB, split } from './helpers'
+const HELP = helpOf(codex, [])
 
-test('pi-model and pi-tools lines are both passed and stripped from the prompt', async ($, on) => {
+// arrange() for a read-only run: codex lists no MCP servers, and every folder it checks exists.
+function arrangeReadOnly(on: TestOn, spawns: Spawn[]) {
+  mock.env(on, ENV)
+  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'via:codex', status: 'running' }] }))
+  on('fs.write', () => ({ value: undefined }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e, next) => next(e))
+  on('session.messages', () => ({ value: [] }))
+  on('process.run', (_, e, next) =>
+    e.argv[0] === 'node' ? { value: NODE } : e.argv[0] === 'codex' ? { value: { ...NODE, stdout: '[]' } } : next(e),
+  )
+  on('fs.stat', (_, e) => {
+    if (e.path === ENTRY) return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
+    if (e.path.endsWith('/.codex')) throw new Error('ENOENT')
+    return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: e.path } }
+  })
+  on('fs.list', () => ({ value: [] }))
+  agentStore(on, { a1: { harness: 'codex' } })
+  on('process.spawn', async function* (_, e) {
+    spawns.push({ argv: [...e.argv], input: e.input, env: e.env })
+    yield* split(lines)
+    return { value: { code: 0, signal: null } }
+  })
+}
+
+test('codex-model and codex-tools lines are both passed and stripped from the prompt', async ($, on) => {
   const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-tools: read\npi-model: openrouter/kimi\nlist files' })
+  arrangeReadOnly(on, spawns)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-tools: read\ncodex-model: gpt-6-luna\nlist files' })
   await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--model', 'openrouter/kimi', '--tools', 'read', '-na'])
+  expectCodexSpawn(spawns[0], ROOT)
+  expect(spawns[0]?.env).toMatchObject({ RELAY_MODEL: 'gpt-6-luna', RELAY_AGENT_MODE: 'read-only' })
   expect(spawns[0]?.input).toBe('list files')
 })
 
-test('a pi-tools list stays one argv element after --tools', async ($, on) => {
-  const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-tools: -bash,read\ngo' })
-  await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--tools', '-bash,read'])
-  expect(spawns[0]?.input).toBe('go')
-})
-
-test('a prompt with no pi-tools line passes no --tools', async ($, on) => {
+test('a prompt with no tools line runs codex able to write', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   await run($)
-  expectPiSpawn(spawns[0], ROOT)
+  expectCodexSpawn(spawns[0], ROOT)
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write' })
+  expect(spawns[0]?.env?.RELAY_MODEL).toBeUndefined()
   expect(spawns[0]?.input).toBe('go')
 })
 
-test('a follow-up turn without a pi-tools line keeps the agent tools', async ($, on) => {
+test('a follow-up turn without a tools line keeps the agent tools', async ($, on) => {
   const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-tools: read\ngo' })
+  arrangeReadOnly(on, spawns)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-tools: read\ngo' })
   await run($)
   await $.turn.start({ turnId: 't2', agentId: 'a1', text: 'and now the tests' })
   await run($, { ...STEP, turnId: 't2', messageCount: 2 })
-  expectPiSpawn(spawns[1], ROOT, ['--tools', 'read', '-na'])
+  expect(spawns[1]?.env).toMatchObject({ RELAY_AGENT_MODE: 'read-only' })
   expect(spawns[1]?.input).toBe('and now the tests')
 })
 
-test('a pi-thinking line is passed and stripped from the prompt', async ($, on) => {
+test('a codex-thinking line is passed and stripped from the prompt', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-thinking: high\ngo' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-thinking: high\ngo' })
   await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--thinking', 'high'])
+  expect(spawns[0]?.env).toMatchObject({ RELAY_CONFIG: JSON.stringify({ reasoning_effort: 'high' }) })
   expect(spawns[0]?.input).toBe('go')
 })
 
-test('an invalid pi-thinking level answers with the bad value and the valid levels without spawning pi', async ($, on) => {
+test('an invalid codex-thinking level answers with the bad value and the valid levels without spawning codex', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-thinking: extreme\ngo' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-thinking: extreme\ngo' })
   const { result } = await run($)
   expect(spawns).toEqual([])
   expect(result.answer).toContain('got "extreme"')
-  expect(result.answer).toContain('off, minimal, low, medium, high, xhigh, max')
+  expect(result.answer).toContain('minimal, low, medium, high, xhigh, max, ultra, persistent')
 })
 
-test('a follow-up turn without a pi-thinking line keeps the agent thinking level', async ($, on) => {
+test('a follow-up turn without a codex-thinking line keeps the agent thinking level', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-thinking: high\ngo' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-thinking: high\ngo' })
   await run($)
   await $.turn.start({ turnId: 't2', agentId: 'a1', text: 'and now the tests' })
   await run($, { ...STEP, turnId: 't2', messageCount: 2 })
-  expectPiSpawn(spawns[1], ROOT, ['--thinking', 'high'])
+  expect(spawns[1]?.env).toMatchObject({ RELAY_CONFIG: JSON.stringify({ reasoning_effort: 'high' }) })
   expect(spawns[1]?.input).toBe('and now the tests')
 })
 
-test('a pi-tools line in the body after the task is left in the prompt and passes no --tools', async ($, on) => {
+test('a codex-tools line in the body after the task is left in the prompt and sets no tools', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'review this log\npi-tools: *' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'review this log\ncodex-tools: *' })
   await run($)
-  expectPiSpawn(spawns[0], ROOT)
-  expect(spawns[0]?.input).toBe('review this log\npi-tools: *')
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write' })
+  expect(spawns[0]?.input).toBe('review this log\ncodex-tools: *')
 })
 
-test('an unknown pi line in the header answers without spawning pi', async ($, on) => {
+test('an unknown codex line in the header answers without spawning codex', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-tool: read\ngo' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-tool: read\ngo' })
   const { result } = await run($)
   expect(spawns).toEqual([])
-  expect(result.answer).toContain('pi-tool: read')
-  expect(result.answer).toContain('pi-model')
-  expect(result.answer).toContain('pi-tools')
-  expect(result.answer).toContain('pi-thinking')
+  expect(result.answer).toContain('codex-tool: read')
+  expect(result.answer).toContain('model:')
+  expect(result.answer).toContain('tools:')
+  expect(result.answer).toContain('thinking:')
 })
 
-test('a pi-thinking value outside the levels answers without spawning pi', async ($, on) => {
+test('a codex-thinking value outside the levels answers without spawning codex', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-thinking: x-high\ngo' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-thinking: x-high\ngo' })
   const { result } = await run($)
   expect(spawns).toEqual([])
-  expect(result.answer).toContain('pi-thinking: x-high')
+  expect(result.answer).toContain('codex-thinking: x-high')
 })
 
-test('a pi-tools value of more than one word answers without spawning pi', async ($, on) => {
+test('a codex-tools value of more than one word answers without spawning codex', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-tools: read bash\ngo' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-tools: read write\ngo' })
   const { result } = await run($)
   expect(spawns).toEqual([])
-  expect(result.answer).toContain('"pi-tools: read bash"')
+  expect(result.answer).toContain('"codex-tools: read write"')
 })
 
-test('a pi-help line alone answers with HELP without spawning pi or storing anything', async ($, on) => {
+test('a codex-help line alone answers with HELP without spawning codex or storing anything', async ($, on) => {
   const spawns: Spawn[] = []
   const writes: unknown[] = []
   arrange(on, spawns, split(lines))
@@ -126,73 +143,85 @@ test('a pi-help line alone answers with HELP without spawning pi or storing anyt
     writes.push(e.value)
     return next(e)
   })
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-help' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-help' })
   const { result } = await run($)
   expect(spawns).toEqual([])
   expect(writes).toEqual([])
   expect(result.answer).toBe(HELP)
 })
 
-test('a pi-help line with a task still answers HELP, case-insensitively, without spawning pi', async ($, on) => {
+test('a codex-help line with a task still answers HELP, case-insensitively, without spawning codex', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'PI-Help\nlist files' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'CODEX-Help\nlist files' })
   const { result } = await run($)
   expect(spawns).toEqual([])
   expect(result.answer).toBe(HELP)
 })
 
-test('an invalid pi header line answers with its reason and then HELP', async ($, on) => {
+test('an invalid codex header line answers with its reason and then HELP', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-tool: read\ngo' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-tool: read\ngo' })
   const { result } = await run($)
   expect(spawns).toEqual([])
-  expect(result.answer.startsWith('Invalid pi prompt line "pi-tool: read": unknown key')).toBe(true)
+  expect(result.answer.startsWith('Invalid codex prompt line "codex-tool: read": unknown key')).toBe(true)
   expect(result.answer).toContain(HELP)
 })
 
 test('a header of model, tools and thinking lines is all passed and stripped', async ($, on) => {
   const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
+  arrangeReadOnly(on, spawns)
   await $.turn.start({
     turnId: 't1',
     agentId: 'a1',
-    text: 'pi-model: openrouter/kimi\npi-tools: read\npi-thinking: high\nlist files',
+    text: 'codex-model: gpt-6-luna\ncodex-tools: read\ncodex-thinking: high\nlist files',
   })
   await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--model', 'openrouter/kimi', '--tools', 'read', '-na', '--thinking', 'high'])
+  expect(spawns[0]?.env).toMatchObject({
+    RELAY_MODEL: 'gpt-6-luna',
+    RELAY_AGENT_MODE: 'read-only',
+    RELAY_CONFIG: JSON.stringify({ reasoning_effort: 'high' }),
+  })
   expect(spawns[0]?.input).toBe('list files')
 })
 
 test('a header-only prompt sends an empty message', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'pi-model: openrouter/kimi' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-model: gpt-6-luna' })
   await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--model', 'openrouter/kimi'])
+  expect(spawns[0]?.env).toMatchObject({ RELAY_MODEL: 'gpt-6-luna' })
   expect(spawns[0]?.input).toBe('')
 })
 
 test('neutral model, tools and thinking lines are passed and stripped', async ($, on) => {
   const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: openrouter/kimi\ntools: read\nthinking: high\nlist files' })
+  arrangeReadOnly(on, spawns)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: gpt-6-luna\ntools: read\nthinking: high\nlist files' })
   await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--model', 'openrouter/kimi', '--tools', 'read', '-na', '--thinking', 'high'])
+  expect(spawns[0]?.env).toMatchObject({
+    RELAY_MODEL: 'gpt-6-luna',
+    RELAY_AGENT_MODE: 'read-only',
+    RELAY_CONFIG: JSON.stringify({ reasoning_effort: 'high' }),
+  })
   expect(spawns[0]?.input).toBe('list files')
 })
 
-test('pi- prompt lines remain aliases beside the neutral ones', async ($, on) => {
+test('codex- prompt lines remain aliases beside the neutral ones', async ($, on) => {
   const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: openrouter/kimi\npi-tools: read\npi-thinking: high\ngo' })
+  arrangeReadOnly(on, spawns)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: gpt-6-luna\ncodex-tools: read\ncodex-thinking: high\ngo' })
   await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--model', 'openrouter/kimi', '--tools', 'read', '-na', '--thinking', 'high'])
+  expect(spawns[0]?.env).toMatchObject({
+    RELAY_MODEL: 'gpt-6-luna',
+    RELAY_AGENT_MODE: 'read-only',
+    RELAY_CONFIG: JSON.stringify({ reasoning_effort: 'high' }),
+  })
   expect(spawns[0]?.input).toBe('go')
 })
 
-test('a via-help line answers with HELP without spawning pi', async ($, on) => {
+test('a via-help line answers with HELP without spawning codex', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'via-help' })
@@ -206,61 +235,50 @@ test('prose that merely starts with a key word is not a header', async ($, on) =
   arrange(on, spawns, split(lines))
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'models are hard\nthinking about it\ngo' })
   await run($)
-  expectPiSpawn(spawns[0], ROOT)
+  expectCodexSpawn(spawns[0], ROOT)
   expect(spawns[0]?.input).toBe('models are hard\nthinking about it\ngo')
 })
 
-test('a tools line is refused on an adapter that cannot enforce read-only', () => {
-  const refused = promptOf('tools: read\ngo', STUB)
-  expect(refused.error).toContain('stub cannot enforce read-only tools')
-  expect(refused.prompt).toBe('tools: read\ngo')
+test("a tools line outside the adapter's list is refused; thinking levels come from the adapter", () => {
+  const refused = promptOf('tools: edit\ngo', STUB)
+  expect(refused.error).toContain('read, write')
+  expect(refused.prompt).toBe('tools: edit\ngo')
+  expect(promptOf('tools: read\ngo', STUB).tools).toBe('read')
   expect(promptOf('thinking: low\ngo', STUB).thinking).toBe('low')
   expect(promptOf('thinking: extreme\ngo', STUB).error).toContain('low, high')
 })
 
 test('help is generated from the adapter fields', () => {
   const stubHelp = helpOf(STUB, [])
-  expect(stubHelp).toContain('refused: stub cannot enforce read-only tools')
+  expect(stubHelp).toContain('read: stub runs read-only and cannot edit files')
   expect(stubHelp).toContain('low, high')
-  expect(stubHelp).toContain('no mid-run steering')
   expect(stubHelp).toContain('— answered by stub')
-  expect(HELP).toContain('off, minimal, low, medium, high, xhigh, max')
-  expect(HELP).toContain('passed to pi as its tool list')
-  expect(HELP).toContain('a list of only read, grep, find, ls is read-only; any other, such as -bash,read, can edit')
+  expect(stubHelp).toContain("Model precedence: a model line, then stub's own default.")
+  expect(HELP).toContain('minimal, low, medium, high, xhigh, max, ultra, persistent')
   expect(HELP).toContain('at its next step')
   expect(HELP).toContain('interrupt:')
 })
 
-test('help and description say every ACP harness steers mid-run and takes interrupt:', () => {
-  for (const adapter of [codex, opencode]) {
-    const help = helpOf(adapter, [])
-    expect(help).toContain('at its next step')
-    expect(help).toContain('interrupt:')
-    expect(help).toContain('runs read-only and cannot edit files')
-    expect(help).not.toContain('sandbox')
-    expect(descriptionOf(adapter, [])).toContain('steers it mid-run')
-  }
-})
-
-test('only a harness that steers tells Claude about interrupt:', () => {
-  expect(descriptionOf(pi, [])).toContain('`interrupt:`')
+test('help and description say codex steers mid-run and takes interrupt:', () => {
+  expect(HELP).toContain('runs read-only and cannot edit files')
+  expect(HELP).not.toContain('sandbox')
+  expect(descriptionOf(codex, [])).toContain('steers it mid-run')
   expect(descriptionOf(codex, [])).toContain('`interrupt:`')
-  expect(descriptionOf(agy, [])).not.toContain('interrupt')
+  expect(descriptionOf(codex, ['gpt-6-luna'])).toContain('`model: gpt-6-luna` `tools: read` `thinking: high`')
 })
 
 test('a model line starting with - is refused, so it can never be read as a flag', () => {
-  expect(promptOf('model: --dangerously-skip-permissions\ngo', pi).error).toBeDefined()
-  expect(promptOf('model: openrouter/x-y\ngo', pi).error).toBeUndefined()
-  expect(promptOf('tools: -bash,read\ngo', pi).error).toBeUndefined()
+  expect(promptOf('model: --dangerously-skip-permissions\ngo', codex).error).toBeDefined()
+  expect(promptOf('model: provider/x-y\ngo', codex).error).toBeUndefined()
 })
 
 test("a teammate's wrapped message reaches the harness unwrapped, its prompt lines read from the top", async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  const text = '<teammate-message teammate_id="team-lead" summary="x">\nmodel: openrouter/kimi\nlist files\n</teammate-message>'
+  const text = '<teammate-message teammate_id="team-lead" summary="x">\nmodel: gpt-6-luna\nlist files\n</teammate-message>'
   await $.turn.start({ turnId: 't1', agentId: 'a1', text })
   await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--model', 'openrouter/kimi'])
+  expect(spawns[0]?.env).toMatchObject({ RELAY_MODEL: 'gpt-6-luna' })
   expect(spawns[0]?.input).toBe('list files')
 })
 
@@ -291,9 +309,9 @@ const resumed = (message: string) =>
 test('a follow-up SendMessage reaches the harness unwrapped, so its prompt lines and slash commands lead', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: resumed('model: openrouter/kimi\n/compact') })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: resumed('model: gpt-6-luna\n/compact') })
   await run($)
-  expectPiSpawn(spawns[0], ROOT, ['--model', 'openrouter/kimi'])
+  expect(spawns[0]?.env).toMatchObject({ RELAY_MODEL: 'gpt-6-luna' })
   expect(spawns[0]?.input).toBe('/compact')
 })
 
@@ -307,26 +325,25 @@ test('only the whole coordinator wrapper is taken off; a message quoting it is l
 
 test('a refused model is matched to the offered ones that share its name parts, closest first', () => {
   const offered = [
-    'opencode/beam-free',
-    'opencode/deepseek-v4.1-flash-free',
-    'openrouter/deepseek/deepseek-v4-flash',
-    'opencode/glm-5.3-flash-free',
-    'openrouter/~anthropic/claude-fable-latest',
+    'acme/beam-free',
+    'acme/deepseek-v4.1-flash-free',
+    'router/deepseek/deepseek-v4-flash',
+    'acme/glm-5.3-flash-free',
+    'router/~anthropic/claude-fable-latest',
   ]
-  expect(nearestModels('opencode/deepseek-v4-free', offered)).toEqual([
-    'opencode/deepseek-v4.1-flash-free',
-    'opencode/beam-free',
-    'openrouter/deepseek/deepseek-v4-flash',
+  expect(nearestModels('acme/deepseek-v4-free', offered)).toEqual([
+    'acme/deepseek-v4.1-flash-free',
+    'acme/beam-free',
+    'router/deepseek/deepseek-v4-flash',
   ])
-  // The provider alone matches nothing: every opencode model shares it.
-  expect(nearestModels('opencode/zzz', offered)).toEqual([])
+  // The provider alone matches nothing: every acme model shares it.
+  expect(nearestModels('acme/zzz', offered)).toEqual([])
   expect(nearestModels('gpt-6-luna', [])).toEqual([])
-  // Captured 2026-10-28 from codex's list: a tie on name parts goes to the longest common start.
+  // A tie on name parts goes to the longest common start.
   expect(nearestModels('gpt-6-lunar', ['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'])[0]).toBe('gpt-6-luna')
 })
 
 test('tools: write is the same as no tools line where read is the only restriction', () => {
-  expect(promptOf('tools: write\ngo', opencode)).toEqual({ prompt: 'go', tools: 'write' })
-  expect(promptOf('tools: write\ngo', codex).error).toBeUndefined()
-  expect(promptOf('tools: edit\ngo', opencode).error).toContain('read, write')
+  expect(promptOf('tools: write\ngo', codex)).toEqual({ prompt: 'go', tools: 'write' })
+  expect(promptOf('tools: edit\ngo', codex).error).toContain('read, write')
 })

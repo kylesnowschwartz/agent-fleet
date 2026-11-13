@@ -1,16 +1,13 @@
 import type { AgentSpawnInput, SessionMessage } from 'claude-code'
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
-import { agy } from '../hooks/adapters/agy'
 import { codex } from '../hooks/adapters/codex'
-import { opencode } from '../hooks/adapters/opencode'
-import { pi } from '../hooks/adapters/pi'
 import { helpOf } from '../hooks/prompt'
 
 type On = Parameters<TestBody>[1]
 
 const SPAWN: AgentSpawnInput = {
   tool_use_id: 'toolu_spawn',
-  subagentType: 'via:pi',
+  subagentType: 'via:codex',
   prompt: 'go',
   description: 'd',
   provider: { plugin: 'engine', tier: 'core' },
@@ -30,25 +27,19 @@ function spawned(on: On): string[] {
 
 test("a via agent's model is the one its prompt asks the harness for", async ($, on) => {
   const models = spawned(on)
-  await $.agent.spawn({ ...SPAWN, prompt: 'model: openrouter/kimi\n\ngo' })
-  expect(models).toEqual(['openrouter/kimi'])
-})
-
-test("a via agent's model falls back to the defaultModel setting", { options: { defaultModel: 'openrouter/kimi' } }, async ($, on) => {
-  const models = spawned(on)
-  await $.agent.spawn(SPAWN)
-  expect(models).toEqual(['openrouter/kimi'])
+  await $.agent.spawn({ ...SPAWN, prompt: 'model: gpt-6-luna\n\ngo' })
+  expect(models).toEqual(['gpt-6-luna'])
 })
 
 test("with no model asked a via agent's model names the harness, not a Claude model", async ($, on) => {
   const models = spawned(on)
-  await $.agent.spawn({ ...SPAWN, subagentType: 'via:codex', prompt: 'go' })
+  await $.agent.spawn(SPAWN)
   expect(models).toEqual(['codex'])
 })
 
 test("another plugin's spawn keeps its model", async ($, on) => {
   const models = spawned(on)
-  await $.agent.spawn({ ...SPAWN, subagentType: 'other:pi', model: 'sonnet' })
+  await $.agent.spawn({ ...SPAWN, subagentType: 'other:codex', model: 'sonnet' })
   expect(models).toEqual(['sonnet'])
 })
 
@@ -89,7 +80,7 @@ test("another agent's compaction runs as Claude Code's", async ($, on) => {
   expect(result.messages?.map((m) => m.text)).toEqual(['summary'])
 })
 
-test('each harness lists its models in its own order, model ids only', () => {
+test('codex lists its models in its own order, model ids only', () => {
   const debug = JSON.stringify({
     models: [
       { slug: 'gpt-6-luna', visibility: 'list', priority: 5 },
@@ -99,10 +90,6 @@ test('each harness lists its models in its own order, model ids only', () => {
   })
   expect(codex.catalogue.ids(debug)).toEqual(['gpt-6.1-sol', 'gpt-6-luna'])
   expect(codex.catalogue.ids('not json')).toEqual([])
-  const table = 'provider    model           context  max-out\nopenrouter  cohere/north:free  128K  8K\n'
-  expect(pi.catalogue.ids(table)).toEqual(['openrouter/cohere/north:free'])
-  expect(agy.catalogue.ids('gemini-3.8-flash-high\tGemini 3.8 Flash (High)\n')).toEqual(['gemini-3.8-flash-high', ''])
-  expect(opencode.catalogue.ids('opencode/beam-free\nopenrouter/x/y\n')).toEqual(['opencode/beam-free', 'openrouter/x/y', ''])
 })
 
 const SOL = JSON.stringify({ models: [{ slug: 'gpt-6.1-sol', visibility: 'list', priority: 1 }] })
@@ -141,7 +128,7 @@ test("a description names the harness's first model from its last listing, and t
   const { described, stored, cwds } = codexOnPath(on, store, { exitCode: 0, stdout: SOL })
   await $.session.start({ cwd: '/', surface: null, isInteractive: false })
   await stored
-  // From home: in the project, opencode would load the project's plugins.
+  // From home, so no project's own config loads.
   expect(cwds).toEqual(['/home/u'])
   expect(described[0]).toContain('`model: gpt-6-luna`')
   expect(store.get('models.codex')).toEqual(['gpt-6.1-sol'])
@@ -168,9 +155,9 @@ test('the task shows the model and thinking the prompt asks for', async ($, on) 
     shown.push(e.description)
     return { model: e.model ?? '', agentId: 'a1' }
   })
-  await $.agent.spawn({ ...SPAWN, prompt: 'model: openrouter/kimi\nthinking: high\n\ngo' })
+  await $.agent.spawn({ ...SPAWN, prompt: 'model: gpt-6-luna\nthinking: high\n\ngo' })
   await $.agent.spawn({ ...SPAWN, prompt: 'go' })
-  expect(shown).toEqual(['d · openrouter/kimi · high', 'd'])
+  expect(shown).toEqual(['d · gpt-6-luna · high', 'd'])
 })
 
 function window(on: On, main: string, set?: string) {
@@ -202,44 +189,6 @@ test('a window the person set is left alone', async ($, on) => {
   await $.session.start({ cwd: '/', surface: null, isInteractive: false })
   expect(writes).toEqual([])
 })
-
-test(
-  "pi's configured default leads its list, and the plugin's defaultModel leads the description",
-  { options: { defaultModel: 'openrouter/kimi' } },
-  async ($, on) => {
-    const store = new Map<string, unknown>()
-    const stored = new Promise<void>((resolve) => {
-      on('store.set', (_, e) => {
-        store.set(e.key, e.value)
-        resolve()
-        return { value: undefined }
-      })
-    })
-    on('store.get', (_, e) => ({ value: store.get(e.key) }))
-    mock.env(on, { PATH: '/opt/bin', HOME: '/home/u' })
-    on('fs.stat', (_, e) => {
-      if (e.path !== '/opt/bin/pi') throw new Error('ENOENT')
-      return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
-    })
-    on('session.start', (_, e) => ({ cwd: e.cwd }))
-    on('session.model', () => ({ value: 'claude-haiku-5-5' }))
-    const table = 'provider model\nopenrouter ~anthropic/claude-fable-latest\nopenrouter deepseek/v4\n'
-    on('process.run', () => ({ value: { exitCode: 0, stdout: table, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
-    on('fs.read', (_, e) => {
-      if (e.path !== '/home/u/.pi/agent/settings.json') throw new Error('ENOENT')
-      return { value: JSON.stringify({ defaultProvider: 'openrouter', defaultModel: 'deepseek/v4' }) }
-    })
-    const described: string[] = []
-    on('agent.register', (_, e) => {
-      described.push(e.description)
-      return { value: { agent: `via:${e.name}` } }
-    })
-    await $.session.start({ cwd: '/', surface: null, isInteractive: false })
-    await stored
-    expect(described[0]).toContain('`model: openrouter/kimi`')
-    expect(store.get('models.pi')).toEqual(['openrouter/deepseek/v4', 'openrouter/~anthropic/claude-fable-latest'])
-  },
-)
 
 function switched(on: On, set: string | undefined) {
   const writes: (string | undefined)[] = []

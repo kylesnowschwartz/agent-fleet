@@ -6,7 +6,7 @@ import { waitChild, woken } from './children'
 import { respond, textChunks } from './handback'
 import { HARNESSES } from './harnesses'
 import { cachedModels, refreshModels } from './models'
-import { descriptionOf, isModel, promptOf } from './prompt'
+import { descriptionOf, promptOf } from './prompt'
 import { createRecord, recordOf, updateRecord } from './record'
 import { notActivePrompt } from './run'
 import { sendMessage, steer, typed } from './steer'
@@ -97,10 +97,9 @@ async function sizeWindow($: Pick<EngineInterface, 'env'>, main: string): Promis
 }
 
 // What the run will ask for, as turn.ts chooses it; the harness's own default is unknown until it answers.
-function choiceOf(world: World, adapter: Adapter, prompt: string): { model?: string; thinking?: string } {
+function choiceOf(adapter: Adapter, prompt: string): { model?: string; thinking?: string } {
   const asked = promptOf(unwrapped(prompt), adapter)
-  const fallback = adapter.defaultModel && isModel(world.defaultModel) ? world.defaultModel : undefined
-  return { model: asked.model ?? fallback, thinking: asked.thinking }
+  return { model: asked.model, thinking: asked.thinking }
 }
 
 // Auto mode asks a local agent to end with a SubagentHandback; the engine's reminder is not in
@@ -114,7 +113,6 @@ export const register: Register = (on, options) => {
   const asked = options.timeoutMinutes
   const world: World = {
     adapters: new Map<string, Adapter>(HARNESSES.map((adapter) => [adapter.name, adapter])),
-    defaultModel: typeof options.defaultModel === 'string' ? options.defaultModel.trim() : '',
     // The codexAcp setting: codex-acp's newest, rather than the version via pins.
     latest: new Set(options.codexAcp === 'latest' ? ['codex'] : []),
     timeoutMinutes: typeof asked === 'number' && Number.isFinite(asked) && asked > 0 ? asked : 30,
@@ -158,7 +156,7 @@ export const register: Register = (on, options) => {
     // but a hook that fails is skipped and the real command would run; a call nobody answers fails.
     for (const adapter of world.adapters.values()) {
       if (!(await onPath($, adapter.bin))) continue
-      const models = await cachedModels($, adapter, world.defaultModel)
+      const models = await cachedModels($, adapter)
       void refreshModels($, adapter).catch(() => undefined)
       await $.agent.register({
         name: adapter.name,
@@ -229,7 +227,7 @@ export const register: Register = (on, options) => {
     // No request reaches Claude: the agent's model is the harness's, which Claude Code stamps on every
     // response via makes up. Claude Code takes gateway model ids. The task shows what was asked for.
     // A resume keeps what its agent started with; a workflow agent's description is the script's.
-    const choice = adapter && !e.resume ? choiceOf(world, adapter, e.prompt) : undefined
+    const choice = adapter && !e.resume ? choiceOf(adapter, e.prompt) : undefined
     const shown = choice && !e.workflow ? [choice.model, choice.thinking].filter(Boolean).join(' · ') : ''
     const started = await next(
       adapter && choice
@@ -290,8 +288,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  if (HARNESSES.some((adapter) => adapter.steer))
-    on('tool.call', { tool: 'SendMessage' }, async ($, e, next) => sendMessage(world, $, e, next))
+  on('tool.call', { tool: 'SendMessage' }, async ($, e, next) => sendMessage(world, $, e, next))
 
   // The matcher's type names only built-in tools; an MCP tool's full name is accepted at run time.
   on('tool.call', { tool: STEP as 'Bash' }, (_, e, next) => answerCall(world, e.tool_use_id, next.signal)).catch(() => ({

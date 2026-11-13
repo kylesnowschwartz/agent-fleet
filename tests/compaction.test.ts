@@ -1,8 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { compactionOutput, relayEvents } from '../hooks/acp/events'
 import { drawCall } from '../hooks/acp/render'
-import { pi } from '../hooks/adapters/pi'
-import { arrange, runTurn } from './helpers'
+import { arrange, done, runTurn, SID } from './helpers'
 
 const update = (u: Record<string, unknown>) => JSON.stringify({ sessionId: 's', update: u })
 const texts = (node: unknown): string[] =>
@@ -37,30 +36,6 @@ test('a compaction that fails says why, one never seen starting is announced as 
   ])
 })
 
-test("pi's compaction is a row with its sizes and summary; a failed one names its error", () => {
-  const parse = pi.events()
-  const line = (e: Record<string, unknown>) => parse(JSON.stringify(e))
-  expect(line({ type: 'compaction_start', reason: 'threshold' })).toEqual([
-    { k: 'call', id: 'pi-compaction-1', kind: 'compact', title: 'conversation' },
-  ])
-  // pi's docs/json.md sample, as written there.
-  const result = {
-    summary: 'Summary of conversation...',
-    firstKeptEntryId: 'abc123',
-    tokensBefore: 150000,
-    estimatedTokensAfter: 32000,
-    usage: { '...': '...' },
-    details: {},
-  }
-  expect(line({ type: 'compaction_end', reason: 'threshold', result, aborted: false, willRetry: false })).toEqual([
-    { k: 'called', id: 'pi-compaction-1', output: '150k → 32k tokens\n\nSummary of conversation...', failed: false },
-  ])
-  line({ type: 'compaction_start', reason: 'overflow' })
-  expect(line({ type: 'compaction_end', reason: 'overflow', aborted: false, willRetry: false, errorMessage: '429' })).toEqual([
-    { k: 'called', id: 'pi-compaction-2', output: '429', failed: true },
-  ])
-})
-
 test('the reason shows unless it is the usual threshold', () => {
   expect(compactionOutput({ before: 500, why: 'manual' })).toBe('500 tokens · manual')
   expect(compactionOutput({})).toBe('')
@@ -84,51 +59,32 @@ test('a compaction row reads as Claude Code reads its own: one line, the summary
   expect(texts(drawCall({ ...props, isExpanded: true })).join('|')).toContain('Kept the plan.')
 })
 
-const PI_START = { type: 'message_start', message: { role: 'assistant', provider: 'openrouter', model: 'kimi' } }
-const piRun = (events: unknown[]) => [{ stream: 'stdout' as const, text: `${events.map((e) => JSON.stringify(e)).join('\n')}\n` }]
-const summary = { summary: 's', firstKeptEntryId: 'e', tokensBefore: 9000, estimatedTokensAfter: 1000 }
+const START = [{ relay: 'session', sessionId: SID }, { relay: 'model', name: 'gpt-6.1-sol' }, { relay: 'steered' }]
+const compaction = (status: string, extra: Record<string, unknown> = {}) => ({
+  sessionId: SID,
+  update: { sessionUpdate: 'compaction_update', compactionId: 'c1', status, ...extra },
+})
+const codexRun = (events: unknown[]) => [
+  { stream: 'stdout' as const, text: `${[...START, ...events, ...done()].map((e) => JSON.stringify(e)).join('\n')}\n` },
+]
 
 test('a task that compacted on the way and then said nothing still ended with no answer', async ($, on) => {
-  arrange(
-    on,
-    [],
-    piRun([
-      PI_START,
-      { type: 'compaction_start', reason: 'threshold' },
-      { type: 'compaction_end', reason: 'threshold', result: summary, aborted: false, willRetry: false },
-    ]),
-  )
+  arrange(on, [], codexRun([compaction('in_progress'), compaction('completed')]))
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await runTurn($)
-  expect(result.answer).toContain('pi ended with no answer')
+  expect(result.answer).toContain('codex ended with no answer')
 })
 
 test('a /compact whose compaction failed is not answered as compacted', async ($, on) => {
-  arrange(
-    on,
-    [],
-    piRun([
-      PI_START,
-      { type: 'compaction_start', reason: 'manual' },
-      { type: 'compaction_end', reason: 'manual', aborted: false, willRetry: false, errorMessage: 'no model' },
-    ]),
-  )
+  arrange(on, [], codexRun([compaction('in_progress'), compaction('failed', { error: 'no model' })]))
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '/compact' })
   const { result } = await runTurn($)
   expect(result.answer).not.toContain('Compacted the conversation.')
-  expect(result.answer).toContain('pi ended with no answer')
+  expect(result.answer).toContain('codex ended with no answer')
 })
 
 test('a /compact that compacted and said nothing answers that it compacted', async ($, on) => {
-  arrange(
-    on,
-    [],
-    piRun([
-      PI_START,
-      { type: 'compaction_start', reason: 'manual' },
-      { type: 'compaction_end', reason: 'manual', result: summary, aborted: false, willRetry: false },
-    ]),
-  )
+  arrange(on, [], codexRun([compaction('in_progress'), compaction('completed')]))
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '/compact' })
   const { result } = await runTurn($)
   expect(result.answer).toContain('Compacted the conversation.')
