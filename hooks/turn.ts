@@ -163,14 +163,33 @@ export async function* turnStep(w: World, $: Engine, e: Step, next: Parameters<S
   }
   if (turn === undefined) return yield* replay(w, $, e, agentId, adapter, record)
   if (turn.done) return yield* replay(w, $, e, agentId, adapter, record, true)
-  const started = yield* begin(w, adapter, $, e, agentId, record, turn)
-  if ('answer' in started) return started
+  const started = await begin(w, adapter, $, e, agentId, record, turn)
+  if (typeof started === 'string') return yield* refuse(w, $, e, agentId, adapter, record, turn, started)
   w.jobs.set(agentId, started)
   return yield* pump(w, started, e, next.signal, joining($, agentId, e.turnId))
 }
 
-// Everything before the run: refusals answer at once; otherwise the run as a job.
-async function* begin(
+// A refusal is the turn's answer, as a run's is: handed back when the agent hands back, and replayed by a
+// later step of the turn.
+async function* refuse(
+  w: World,
+  $: Engine,
+  e: Step,
+  agentId: string,
+  adapter: Adapter,
+  record: AgentRecord,
+  turn: Turn,
+  refused: string,
+): AsyncGenerator<TurnStepChunk, TurnStepResult> {
+  const handback = await handbackOf($, agentId, record).catch(() => record.handback)
+  turn.done = true
+  await updateRecord(w, $, agentId, { report: refused, handedBack: handback })
+  if (handback) return yield* deliver(adapter.name, e, 0, refused, null)
+  return yield* respond(e, textChunks(refused), refused)
+}
+
+// Everything before the run: a refusal, answered at once by turnStep; otherwise the run as a job.
+async function begin(
   w: World,
   adapter: Adapter,
   $: Engine,
@@ -178,15 +197,15 @@ async function* begin(
   agentId: string,
   record: AgentRecord,
   turn: Turn,
-): AsyncGenerator<TurnStepChunk, TurnStepResult | Job> {
+): Promise<Job | string> {
   const asked = promptOf(turn.prompt, adapter)
   if (asked.help) {
     const help = helpOf(adapter, await cachedModels($, adapter))
-    return yield* respond(e, textChunks(help), help)
+    return help
   }
   if (asked.error !== undefined) {
     const bad = `${asked.error}\n\n${helpOf(adapter, await cachedModels($, adapter))}`
-    return yield* respond(e, textChunks(bad), bad)
+    return bad
   }
 
   const held = record.choice
@@ -216,15 +235,15 @@ async function* begin(
       found === 'unchecked'
         ? `${adapter.name} cannot run read-only here: this folder and those above it could not all be checked for ${unsafe.folder}, and ${unsafe.why}. ${anyway}`
         : `${adapter.name} cannot run read-only here: ${unsafe.why} (${found}). ${anyway}`
-    return yield* respond(e, textChunks(refused), refused)
+    return refused
   }
   const guard = chosen.tools === 'read' ? await readOnlyGuard($, adapter) : undefined
   if (typeof guard === 'string') {
     const refused = `${adapter.name} cannot run read-only here: ${guard}. ${anyway}`
-    return yield* respond(e, textChunks(refused), refused)
+    return refused
   }
   const ready = await relayReady(w, $, adapter, w.latest.has(adapter.name))
-  if (typeof ready === 'string') return yield* respond(e, textChunks(ready), ready)
+  if (typeof ready === 'string') return ready
   // Only this run's answer may answer a later step that runs nothing: an aborted run leaves none.
   await updateRecord(w, $, agentId, { report: '', handedBack: false })
   const abort = new AbortController()
