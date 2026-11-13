@@ -48,6 +48,22 @@ export function codexMode(choice: Choice, mode: Mode, autoProfile?: string): Acp
 const codexSpec = (autoProfile?: string): AcpSpec =>
   autoProfile ? { ...CODEX, modes: { ...CODEX.modes, auto: { agentMode: `permission-profile:${autoProfile}`, policy: 'ask' } } } : CODEX
 
+const REPORT_BLOCKS = 'In your final report, list each sandbox block or permission request you met.'
+export const CODEX_WORKER_NOTE = [
+  'When the sandbox blocks a command you need, such as a git write, a package cache or a network call, request approval and retry.',
+  'Do not stop, and do not work around it by writing elsewhere.',
+  'When the task asks for commits, commit your own work in the folder you were given, and stay inside it.',
+  'When other workers may share the folder, commit only your own files by naming their paths.',
+  REPORT_BLOCKS,
+].join(' ')
+// A read-only run's requests are denied, so it reports what it could not do instead of asking.
+export const CODEX_READ_ONLY_NOTE = [
+  'This run is read-only: do not edit files.',
+  'When the sandbox blocks a command, do not work around it by writing somewhere else; say what you could not do.',
+  'Stay inside the folder you were given.',
+  REPORT_BLOCKS,
+].join(' ')
+
 export const codex = {
   name: 'codex',
   bin: 'codex',
@@ -134,6 +150,7 @@ export const codex = {
       ...(readOnly ? { env: guard } : {}),
     })
   },
+  workerNote: (readOnly) => (readOnly ? CODEX_READ_ONLY_NOTE : CODEX_WORKER_NOTE),
   // Its sandbox keeps .git read-only, so a worker committing its own work would ask twice per commit.
   allowsUnasked: (ask) => ask.command !== undefined && plainGitWrite(ask.command),
   events: () => relayEvents(),

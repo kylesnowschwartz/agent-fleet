@@ -12,6 +12,16 @@ import { cutOff, type RunResult, run } from './run'
 import { openInbox } from './steer'
 import type { Turn, World } from './world'
 
+// Between the worker note and the person's task, so the task reads unchanged.
+export const WORKER_NOTE_BREAK = '\n\n---\n\n'
+
+// The note opens a new harness session only: a follow-up or a resumed session already has it, and a
+// slash command must stay first to run; an empty message stays empty.
+export function notedPrompt(adapter: Pick<Adapter, 'workerNote'>, task: string, newSession: boolean, readOnly: boolean): string {
+  const note = newSession && task !== '' && !task.startsWith('/') ? adapter.workerNote?.(readOnly) : undefined
+  return note ? `${note}${WORKER_NOTE_BREAK}${task}` : task
+}
+
 type StepHook = StreamHook<'turn.step'>
 type Engine = Parameters<StepHook>[0]
 type Step = Parameters<StepHook>[1]
@@ -249,6 +259,7 @@ async function begin(
     const refused = `${adapter.name} cannot run read-only here: ${guard}. ${anyway}`
     return refused
   }
+  const prompt = notedPrompt(adapter, asked.prompt, record.session === undefined, chosen.tools === 'read')
   const ready = await relayReady(w, $, adapter, w.latest.has(adapter.name))
   if (typeof ready === 'string') return ready
   // Only this run's answer may answer a later step that runs nothing: an aborted run leaves none.
@@ -267,7 +278,7 @@ async function begin(
       turn,
       agentId,
       record,
-      prompt: asked.prompt,
+      prompt,
       chosen,
       mode,
       installed: ready.installed,

@@ -24,6 +24,7 @@ import {
   STEP,
   say,
   split,
+  taskOf,
   testWorld,
 } from './helpers'
 
@@ -74,7 +75,7 @@ test('a codex run past the default 30 minutes is stopped with its partial answer
   await clock.advance(30 * 60 * 1000)
   const { chunks, result } = await pending
   expectCodexSpawn(spawns[0], ROOT)
-  expect(spawns[0]?.input).toBe('go')
+  expect(taskOf(spawns[0]?.input)).toBe('go')
   expect(result.answer).toContain('half an answer')
   expect(result.answer).toContain('codex ran past 30 minutes and was stopped.')
   expect(result.answer).not.toContain('answered by codex')
@@ -127,7 +128,7 @@ test('a codex agent streams codex, names its model and reports codex usage even 
   const { chunks, result } = await run($)
   expectCodexSpawn(spawns[0], ROOT)
   expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6-luna')
-  expect(spawns[0]?.input).toBe('list files')
+  expect(taskOf(spawns[0]?.input)).toBe('list files')
   expect(result.answer.endsWith('all done\n\n— answered by codex, gpt-6.1-sol')).toBe(true)
   expect(chunks.at(-1)).toEqual({
     kind: 'stop',
@@ -144,7 +145,7 @@ test('a choice stored before a reload still applies to a follow-up', async ($, o
   await run($)
   expect(spawns[0]?.env).toMatchObject({ RELAY_MODEL: 'gpt-6-luna', RELAY_AGENT_MODE: 'read-only', RELAY_POLICY: 'deny' })
   expect(JSON.parse(spawns[0]?.env?.RELAY_CONFIG ?? '{}')).toEqual({ reasoning_effort: 'high' })
-  expect(spawns[0]?.input).toBe('go')
+  expect(taskOf(spawns[0]?.input)).toBe('go')
 })
 
 test('a codex agent whose first turn carries no text runs the spawn prompt', async ($, on) => {
@@ -163,7 +164,7 @@ test('a codex agent whose first turn carries no text runs the spawn prompt', asy
   })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   await run($)
-  expect(spawns[0]?.input).toBe('from the spawn')
+  expect(taskOf(spawns[0]?.input)).toBe('from the spawn')
 })
 
 test('a spawn teaches the harness before agent.list catches up', async ($, on) => {
@@ -193,7 +194,7 @@ test('a spawn teaches the harness before agent.list catches up', async ($, on) =
   })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const { result } = await run($)
-  expect(spawns[0]?.input).toBe('from the spawn')
+  expect(taskOf(spawns[0]?.input)).toBe('from the spawn')
   expect(result.answer.endsWith('— answered by codex, gpt-6.1-sol')).toBe(true)
 })
 
@@ -616,7 +617,7 @@ test('plan mode overrides a tools line that could write, so codex still runs rea
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: write\nlook around' })
   await run($)
   expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'read-only', RELAY_POLICY: 'deny' })
-  expect(spawns[0]?.input).toBe('look around')
+  expect(taskOf(spawns[0]?.input)).toBe('look around')
 })
 
 test('an Esc that finds the run parked between steps ends the run, so its harness stops, not only the wait', async () => {

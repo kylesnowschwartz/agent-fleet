@@ -38,6 +38,7 @@ The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and ch
 - A Codex question shows in Claude Code's dialog with only a one-time allow and a deny, so no approval outlives the run. No answer, or `claude -p`, is a deny. Bypass mode approves every question; don't-ask mode denies every one.
 - Codex's sandbox keeps `.git` read-only, so it asks before each `git add` and `git commit`. In the default mode fleet allows a plain `git add` or `git commit` once without asking you, and shows it as a step. Anything else is asked: `--amend`, any option before the subcommand, shell operators or substitution, and every other git write.
 - **Auto mode:** Codex runs with the `codexAutoProfile` permission profile from your Codex config, so Codex's own reviewer, not you, approves what leaves the sandbox, including network requests if the profile allows them. Anything Codex still hands to fleet shows in the dialog. A read-only run stays read-only. With the setting `off`, auto mode asks you as the default mode does.
+- The first prompt of a new Codex session opens with a short note from fleet, before your task: request approval and retry when the sandbox blocks a command, commit only its own work in its folder, and list every sandbox block in its report. A read-only run gets a read-only version without the commit line.
 - When Codex starts its own subagent, fleet approves that `Agent` call without asking you.
 - fleet's code registers `fleet:codex`; `agents/codex.md` declares the same agent so tools that identify a plugin's agents by their files, such as a permission gate on `Agent` calls, can find it.
 - Codex loads your own `~/.codex` config and instructions files.
@@ -95,6 +96,7 @@ A harness can be added if it speaks the Agent Client Protocol (ACP), either thro
    | `thinking` | The values a `thinking:` line may take; empty refuses the line |
    | `unsafeReadOnly` | Optional: a project folder whose presence refuses a read-only run |
    | `readOnlyGuard` | Optional: a command run before a read-only run, whose output gives the environment that makes it safe |
+   | `workerNote()` | Optional: a short text, given whether the run is read-only, put before the first prompt of an agent's harness session; without it the prompt goes unchanged |
    | `relay` | `{}` for a binary that speaks ACP; in the npm case, `install` with the folder name, package, lockfile paths from step 1, and entry script |
    | `start()` | Builds the relay command: call `acpStart()` from `hooks/acp/spec.ts` with an `AcpSpec` that maps permission modes to the agent's modes; `installed` is the entry script in the npm case |
    | `events()` | The line parser: return `relayEvents()` from `hooks/acp/events.ts` |

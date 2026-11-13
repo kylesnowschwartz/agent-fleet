@@ -1,7 +1,7 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 
 import { codexMode } from '../../hooks/adapters/codex'
-import { agentStore, ROOT, runTurn, STEP } from '../helpers'
+import { agentStore, ROOT, runTurn, STEP, taskOf } from '../helpers'
 
 type TestOn = Parameters<TestBody>[1]
 type Spawn = { argv: string[]; input: string | undefined; env?: Record<string, string> }
@@ -186,7 +186,7 @@ test('a codex agent runs codex-acp behind the relay, with its prompt on stdin', 
   await runTurn($)
   expect(spawns[0]?.argv.slice(1)).toEqual([`${ROOT}/relay/relay.mjs`, '--', 'node', ENTRY])
   expect(spawns[0]?.argv[0]).toBe('node')
-  expect(spawns[0]?.input).toBe('run the tests')
+  expect(taskOf(spawns[0]?.input)).toBe('run the tests')
   expect(spawns[0]?.env).toMatchObject({
     RELAY_POLICY: 'ask',
     RELAY_AGENT_MODE: 'workspace-write',

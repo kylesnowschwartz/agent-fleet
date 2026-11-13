@@ -3,7 +3,7 @@ import { expect, mock, type TestBody, test } from 'claude-code/testing'
 import { codex } from '../hooks/adapters/codex'
 import { DELEGATE_SKILL, descriptionOf, helpOf, nearestModels, promptOf } from '../hooks/prompt'
 import { unwrapped } from '../hooks/register'
-import { agentStore, arrange, ENTRY, ENV, expectCodexSpawn, lines, NODE, ROOT, run, type Spawn, STEP, STUB, split } from './helpers'
+import { agentStore, arrange, ENTRY, ENV, expectCodexSpawn, lines, NODE, ROOT, run, type Spawn, STEP, STUB, split, taskOf } from './helpers'
 
 type TestOn = Parameters<TestBody>[1]
 
@@ -41,7 +41,7 @@ test('codex-model and codex-tools lines are both passed and stripped from the pr
   await run($)
   expectCodexSpawn(spawns[0], ROOT)
   expect(spawns[0]?.env).toMatchObject({ RELAY_MODEL: 'gpt-6-luna', RELAY_AGENT_MODE: 'read-only' })
-  expect(spawns[0]?.input).toBe('list files')
+  expect(taskOf(spawns[0]?.input)).toBe('list files')
 })
 
 test('a prompt with no tools line runs codex able to write', async ($, on) => {
@@ -52,7 +52,7 @@ test('a prompt with no tools line runs codex able to write', async ($, on) => {
   expectCodexSpawn(spawns[0], ROOT)
   expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write' })
   expect(spawns[0]?.env?.RELAY_MODEL).toBeUndefined()
-  expect(spawns[0]?.input).toBe('go')
+  expect(taskOf(spawns[0]?.input)).toBe('go')
 })
 
 test('a follow-up turn without a tools line keeps the agent tools', async ($, on) => {
@@ -63,7 +63,7 @@ test('a follow-up turn without a tools line keeps the agent tools', async ($, on
   await $.turn.start({ turnId: 't2', agentId: 'a1', text: 'and now the tests' })
   await run($, { ...STEP, turnId: 't2', messageCount: 2 })
   expect(spawns[1]?.env).toMatchObject({ RELAY_AGENT_MODE: 'read-only' })
-  expect(spawns[1]?.input).toBe('and now the tests')
+  expect(taskOf(spawns[1]?.input)).toBe('and now the tests')
 })
 
 test('a codex-thinking line is passed and stripped from the prompt', async ($, on) => {
@@ -72,7 +72,7 @@ test('a codex-thinking line is passed and stripped from the prompt', async ($, o
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-thinking: high\ngo' })
   await run($)
   expect(spawns[0]?.env).toMatchObject({ RELAY_CONFIG: JSON.stringify({ reasoning_effort: 'high' }) })
-  expect(spawns[0]?.input).toBe('go')
+  expect(taskOf(spawns[0]?.input)).toBe('go')
 })
 
 test('an invalid codex-thinking level answers with the bad value and the valid levels without spawning codex', async ($, on) => {
@@ -93,7 +93,7 @@ test('a follow-up turn without a codex-thinking line keeps the agent thinking le
   await $.turn.start({ turnId: 't2', agentId: 'a1', text: 'and now the tests' })
   await run($, { ...STEP, turnId: 't2', messageCount: 2 })
   expect(spawns[1]?.env).toMatchObject({ RELAY_CONFIG: JSON.stringify({ reasoning_effort: 'high' }) })
-  expect(spawns[1]?.input).toBe('and now the tests')
+  expect(taskOf(spawns[1]?.input)).toBe('and now the tests')
 })
 
 test('a codex-tools line in the body after the task is left in the prompt and sets no tools', async ($, on) => {
@@ -102,7 +102,7 @@ test('a codex-tools line in the body after the task is left in the prompt and se
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'review this log\ncodex-tools: *' })
   await run($)
   expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write' })
-  expect(spawns[0]?.input).toBe('review this log\ncodex-tools: *')
+  expect(taskOf(spawns[0]?.input)).toBe('review this log\ncodex-tools: *')
 })
 
 test('an unknown codex line in the header answers without spawning codex', async ($, on) => {
@@ -183,7 +183,7 @@ test('a header of model, tools and thinking lines is all passed and stripped', a
     RELAY_AGENT_MODE: 'read-only',
     RELAY_CONFIG: JSON.stringify({ reasoning_effort: 'high' }),
   })
-  expect(spawns[0]?.input).toBe('list files')
+  expect(taskOf(spawns[0]?.input)).toBe('list files')
 })
 
 test('a header-only prompt sends an empty message', async ($, on) => {
@@ -192,7 +192,7 @@ test('a header-only prompt sends an empty message', async ($, on) => {
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'codex-model: gpt-6-luna' })
   await run($)
   expect(spawns[0]?.env).toMatchObject({ RELAY_MODEL: 'gpt-6-luna' })
-  expect(spawns[0]?.input).toBe('')
+  expect(taskOf(spawns[0]?.input)).toBe('')
 })
 
 test('neutral model, tools and thinking lines are passed and stripped', async ($, on) => {
@@ -205,7 +205,7 @@ test('neutral model, tools and thinking lines are passed and stripped', async ($
     RELAY_AGENT_MODE: 'read-only',
     RELAY_CONFIG: JSON.stringify({ reasoning_effort: 'high' }),
   })
-  expect(spawns[0]?.input).toBe('list files')
+  expect(taskOf(spawns[0]?.input)).toBe('list files')
 })
 
 test('codex- prompt lines remain aliases beside the neutral ones', async ($, on) => {
@@ -218,7 +218,7 @@ test('codex- prompt lines remain aliases beside the neutral ones', async ($, on)
     RELAY_AGENT_MODE: 'read-only',
     RELAY_CONFIG: JSON.stringify({ reasoning_effort: 'high' }),
   })
-  expect(spawns[0]?.input).toBe('go')
+  expect(taskOf(spawns[0]?.input)).toBe('go')
 })
 
 test('a fleet-help line answers with HELP without spawning codex', async ($, on) => {
@@ -236,7 +236,7 @@ test('prose that merely starts with a key word is not a header', async ($, on) =
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'models are hard\nthinking about it\ngo' })
   await run($)
   expectCodexSpawn(spawns[0], ROOT)
-  expect(spawns[0]?.input).toBe('models are hard\nthinking about it\ngo')
+  expect(taskOf(spawns[0]?.input)).toBe('models are hard\nthinking about it\ngo')
 })
 
 test("a tools line outside the adapter's list is refused; thinking levels come from the adapter", () => {
@@ -286,7 +286,7 @@ test("a teammate's wrapped message reaches the harness unwrapped, its prompt lin
   await $.turn.start({ turnId: 't1', agentId: 'a1', text })
   await run($)
   expect(spawns[0]?.env).toMatchObject({ RELAY_MODEL: 'gpt-6-luna' })
-  expect(spawns[0]?.input).toBe('list files')
+  expect(taskOf(spawns[0]?.input)).toBe('list files')
 })
 
 test('two wrapped teammate messages become one prompt; text around an envelope is left as written', () => {
@@ -319,7 +319,7 @@ test('a follow-up SendMessage reaches the harness unwrapped, so its prompt lines
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: resumed('model: gpt-6-luna\n/compact') })
   await run($)
   expect(spawns[0]?.env).toMatchObject({ RELAY_MODEL: 'gpt-6-luna' })
-  expect(spawns[0]?.input).toBe('/compact')
+  expect(taskOf(spawns[0]?.input)).toBe('/compact')
 })
 
 test('only the whole coordinator wrapper is taken off; a message quoting it is left as written', () => {

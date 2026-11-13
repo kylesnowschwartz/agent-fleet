@@ -53,6 +53,8 @@ export type Adapter = {
     installed?: string
     autoProfile?: string // the codexAutoProfile setting, validated; undefined when empty
   }): ProcessSpawnRequest
+  // Put before the first prompt of an agent's harness session: how to behave in this harness's sandbox.
+  workerNote?(readOnly: boolean): string
   // A permission question fleet allows once itself, without asking the person; without it every question is asked.
   allowsUnasked?(ask: Ask): boolean
   // A parser per run: message boundaries can depend on earlier lines, and session is what the run asked to resume.

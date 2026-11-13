@@ -1,6 +1,7 @@
 import type { SessionMessage, TurnStepChunk } from 'claude-code'
 import { expect, mock, type TestBody } from 'claude-code/testing'
 import type { AgentRecord } from '../hooks/record'
+import { WORKER_NOTE_BREAK } from '../hooks/turn'
 import type { World } from '../hooks/world'
 
 type TestDollar = Parameters<TestBody>[0]
@@ -15,6 +16,8 @@ export const STUB = {
   tools: ['read', 'write'],
   thinking: ['low', 'high'],
 } as const
+// The person's task in a relay input, without the worker note a new session's first prompt opens with.
+export const taskOf = (input: string | undefined) => input?.split(WORKER_NOTE_BREAK).at(-1)
 export type Spawn = { argv: string[]; input: string | undefined; env?: Record<string, string> }
 export type Write = { path: string; text: string }
 const AGENT = { id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' } as const
