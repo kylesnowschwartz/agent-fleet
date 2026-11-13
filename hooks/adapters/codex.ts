@@ -53,7 +53,6 @@ export const CODEX_WORKER_NOTE = [
   'When the sandbox blocks a command you need, such as a git write, a package cache or a network call, request approval and retry.',
   'Do not stop, and do not work around it by writing elsewhere.',
   'When the task asks for commits, commit your own work in the folder you were given, and stay inside it.',
-  'When other workers may share the folder, commit only your own files by naming their paths.',
   REPORT_BLOCKS,
 ].join(' ')
 // A read-only run's requests are denied, so it reports what it could not do instead of asking.

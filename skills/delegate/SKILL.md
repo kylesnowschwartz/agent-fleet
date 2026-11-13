@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: "This skill should be loaded before starting a fleet:codex agent, or any fleet agent. It covers how to brief the worker, set its option lines, pick a model tier, run workers in parallel, steer them, and check what they hand back."
+description: "This skill should be loaded before starting a fleet:codex agent, or any fleet agent. It covers how to brief the worker, set its option lines, pick a model tier, steer it, and check what it hands back."
 ---
 
 # Delegating to a fleet agent
@@ -40,13 +40,6 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - Fast tier: mechanical, fully specified edits only. Give it explicit steps, including the commit. It can stop at a sandbox error instead of requesting approval, or leave a commit undone.
 - Balanced and workhorse tiers: ordinary coding.
 - Frontier tier: the hardest work.
-
-## Run workers in parallel
-
-- Start parallel workers in one message.
-- Give each worker its own worktree. A worktree has one git index, so a plain `git commit` sweeps in another worker's staged files.
-- When two workers must share a worktree, tell each to commit only its own paths: `git commit -m "<message>" -- <paths>`.
-- When one slice needs another's code to compile, run them in order.
 
 ## Steer a running worker
 
