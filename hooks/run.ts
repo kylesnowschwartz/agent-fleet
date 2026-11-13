@@ -2,7 +2,6 @@ import type { EngineInterface, Timer, TurnStepChunk, TurnUsage } from 'claude-co
 import type { Choice } from '../types'
 import type { Norm } from './acp/norm'
 import type { Mark } from './acp/steps'
-import { activityOf } from './activity'
 import type { Adapter, Ask, Mode } from './adapter'
 import { closeChildren, route } from './children'
 import { stepOf } from './progress'
@@ -36,15 +35,6 @@ export type RunInput = {
   installed?: string
   models?: readonly string[] // the harness's offered models, for a refused model's nearest
   save(session: string): Promise<void>
-}
-
-// A clock that refuses the interval leaves the run without heartbeats, never without its harness.
-function everyHalfMinute($: Pick<EngineInterface, 'clock'>, beat: () => void): { cancel(): void } {
-  try {
-    return $.clock.every(30_000, beat)
-  } catch {
-    return { cancel: () => {} }
-  }
 }
 
 const PLAN_MARKS: Record<string, string> = { pending: '☐', in_progress: '◐', completed: '☑' }
@@ -226,14 +216,10 @@ export async function* run(
   }
   const c: Context = { w, agentId, adapter, type: `${$.plugin.name}:${adapter.name}`, ...(inbox ? { inbox } : {}) }
   const parse = adapter.events(session)
-  const activity = activityOf($, home, agentId, adapter.name)
   const takeLine = (line: string) =>
     parse(line).flatMap((event) => {
-      if (event.k === 'call')
-        activity({ event: 'step', stepId: event.id, kind: event.kind, title: event.title, ...(event.path ? { path: event.path } : {}) })
       if (event.k === 'session' && event.id !== session && home) {
         session = event.id
-        activity({ event: 'session', session: event.id })
         void (async () => {
           const content = {
             agentId,
@@ -252,13 +238,6 @@ export async function* run(
   let stderr = ''
   let failure = ''
   await row('')
-  activity({
-    event: 'start',
-    ...(session ? { session } : {}),
-    ...(choice.model ? { model: choice.model } : {}),
-  })
-  // The mod API gives no pid for a spawned process, so a heartbeat says the run is still live.
-  const heartbeat = everyHalfMinute($, () => activity({ event: 'heartbeat' }))
   const child = $.process.spawn(request)
   const pieces = child[Symbol.asyncIterator]()
   let timer: Timer | undefined
@@ -296,9 +275,7 @@ export async function* run(
       while (s.allowed.length > 0 && inbox !== undefined) await allowUnasked($, inbox, s.allowed.shift() as Ask)
       while (s.asks.length > 0) {
         const ask = s.asks.shift() as Ask
-        if (inbox) activity({ event: 'waiting', title: requestOf(ask) })
         void answerAsk($, w.inboxes, agentId, inbox, ask, adapter.name, (allowed) => {
-          activity({ event: 'resumed' })
           s.unanswered.delete(ask.id)
           if (!allowed) s.denied.push(requestOf(ask))
         })
@@ -360,7 +337,6 @@ export async function* run(
     // awaited, so a child slow to go cannot hold up the rest.
     if (!exited) void Promise.resolve(pieces.return?.(undefined as never)).catch(() => {})
     timer?.cancel()
-    heartbeat.cancel()
     w.activity.delete(agentId)
     // Its subagents ran in the harness: nothing more can come from them.
     closeChildren(w, agentId, stopped === undefined ? undefined : 'the harness run was stopped')
@@ -376,16 +352,11 @@ export async function* run(
         : 'the run ended before this call finished',
   )
 
-  const interrupted = inbox?.interrupt !== undefined && failure !== '' && stopped === undefined
-  activity({
-    event: 'end',
-    outcome: stopped === 'abort' || interrupted ? 'cancelled' : stopped === 'limit' ? 'timeout' : failure ? 'error' : 'done',
-  })
   if (stopped === 'abort') return { aborted: true, signed: '', usage: null, block: s.writer.index }
 
   // The abort's own failure is not the answer: the interrupt's message runs next, after the steers it cut off.
   // A run that finished before the abort, or hit the time limit, keeps its answer; the interrupt is undelivered.
-  if (interrupted) {
+  if (inbox?.interrupt !== undefined && failure && stopped === undefined) {
     yield s.writer.say('\n▸ interrupted\n')
     return {
       aborted: false,

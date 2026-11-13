@@ -84,7 +84,6 @@ How the parts fit:
 - `hooks/acp/` is the generic ACP client; `pnpm lint` fails if it imports anything outside its folder.
 - `hooks/record.ts` keeps one record per agent in Claude Code's store, so an agent continued in a new process keeps its session, mode and last answer.
 - `~/.claude/agent-fleet/sessions/<agentId>.json` links a fleet agent to its harness session, with `agentId`, `harness`, `session`, `cwd`, optional resolved `model`, and UTC `updatedAt` fields.
-- `~/.claude/agent-fleet/activity/<agentId>.jsonl` logs what each fleet agent's runs do, one JSON line per event, for any harness. Every line has `v` (1), `ts` (UTC with milliseconds), `agentId`, `parentSessionId` (the Claude Code session that owns the agent), `harness` and `event`. Events: `start` (with `cwd`, and `session` and `model` when known), `session` (the harness session id once the run learns it), `heartbeat` (every 30 seconds while a run is live), `step` (`stepId`, ACP `kind`, `title`, optional `path`, one per tool call as it starts), `waiting` (optional `title`) and `resumed` around a permission question shown to the person, and `end` (`outcome`: `done`, `error`, `cancelled` or `timeout`). A harness's own subagents write no file.
 - Codex's tool calls reach Claude Code as calls to the MCP tool `step` (`mcp/step.mts`), which runs nothing: fleet answers each with what Codex reported.
 - `relay/checks/` holds live checks to run by hand against a real ACP agent.
 
