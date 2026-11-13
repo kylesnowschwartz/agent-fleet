@@ -1,6 +1,6 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
-import { BLOCKED_PROVIDER, pi } from '../../hooks/adapters/pi'
-import { arrange, NODE, type Ran, ROOT, run, runTurn, type Spawn, split } from '../helpers'
+import { pi } from '../../hooks/adapters/pi'
+import { arrange, ROOT, run, runTurn, type Spawn, split } from '../helpers'
 
 type TestOn = Parameters<TestBody>[1]
 
@@ -64,38 +64,16 @@ const ANSWER = [
   { type: 'message_end', message: { role: 'assistant', usage: { input: 3, output: 4, cacheRead: 1, cacheWrite: 2 } } },
 ]
 const lines = `${ANSWER.map((e) => JSON.stringify(e)).join('\n')}\n`
-// pi's RPC answer to get_state, after the lines its extensions write.
-const state = (provider: string, id: string) =>
-  [
-    { type: 'extension_ui_request', id: 'u1', method: 'setStatus', statusKey: 'x' },
-    { type: 'response', command: 'get_state', success: true, data: { model: { id, provider } } },
-  ]
-    .map((line) => JSON.stringify(line))
-    .join('\n')
-
-const allowed: Ran = (argv) => (argv[0] === 'pi' ? { ...NODE, stdout: state('google', 'gemini-2.5-flash') } : undefined)
-
-// The agent a1 is a pi agent; pi's model check answers with `answer`, and each check's argv and stdin are kept.
-function arrangePi(
-  on: TestOn,
-  spawns: Spawn[],
-  checks: { argv: string[]; stdin?: string }[],
-  answer: { exitCode: number; stdout: string; stderr?: string } = { exitCode: 0, stdout: state('google', 'gemini-2.5-flash') },
-  mode = 'default',
-) {
-  const store = arrange(on, spawns, split(lines), 0, [], undefined, NODE.stdout, (argv, stdin) => {
-    if (argv[0] !== 'pi') return undefined
-    checks.push({ argv: [...argv], stdin })
-    return { ...NODE, stderr: '', ...answer }
-  })
+// The agent a1 is a pi agent.
+function arrangePi(on: TestOn, spawns: Spawn[], mode = 'default') {
+  const store = arrange(on, spawns, split(lines))
   store.seed('a1', { harness: 'pi', mode })
   return store
 }
-const CHECK = ['pi', '--mode', 'rpc', '--offline', ...SESSION, '--no-mcp']
 
 test('a prompt starting with @ reaches pi as the message, not as a file argument', async ($, on) => {
   const spawns: Spawn[] = []
-  arrangePi(on, spawns, [])
+  arrangePi(on, spawns)
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '@README.md summarise this' })
   await run($)
   expect(spawns[0]?.argv).toEqual(['pi', '-p', '--mode', 'json', ...EXTENSION, ...SESSION])
@@ -104,7 +82,7 @@ test('a prompt starting with @ reaches pi as the message, not as a file argument
 })
 
 test('the answer ends with the model pi reports', async ($, on) => {
-  arrangePi(on, [], [])
+  arrangePi(on, [])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
   expect(result.answer).toBe('all done\n\n— answered by pi, google/gemini-2.5-flash')
@@ -112,75 +90,19 @@ test('the answer ends with the model pi reports', async ($, on) => {
 
 test("a read-only run gets pi's reading tools only, without the project's .pi resources or MCP servers", async ($, on) => {
   const spawns: Spawn[] = []
-  const checks: { argv: string[] }[] = []
-  arrangePi(on, spawns, checks)
+  arrangePi(on, spawns)
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: read\nmodel: google/gemini-2.5-flash\nthinking: high\ngo' })
   await run($)
   const flags = [...SESSION, '--model', 'google/gemini-2.5-flash', ...READ_ONLY]
   expect(spawns[0]?.argv).toEqual(['pi', '-p', '--mode', 'json', ...EXTENSION, ...flags, '--thinking', 'high'])
-  // The model check resolves with the run's own flags.
-  expect(checks[0]?.argv).toEqual(['pi', '--mode', 'rpc', '--offline', ...flags])
 })
 
 test('plan mode runs pi read-only whatever the tools line says', async ($, on) => {
   const spawns: Spawn[] = []
-  arrangePi(on, spawns, [], undefined, 'plan')
+  arrangePi(on, spawns, 'plan')
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: write\ngo' })
   await run($)
   expect(spawns[0]?.argv.slice(-4)).toEqual(READ_ONLY)
-})
-
-test("a run whose default model is on pi's openai-codex provider is refused before pi starts", async ($, on) => {
-  const spawns: Spawn[] = []
-  const checks: { argv: string[]; stdin?: string }[] = []
-  arrangePi(on, spawns, checks, { exitCode: 0, stdout: state(BLOCKED_PROVIDER, 'gpt-6.1-sol') })
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
-  const { result } = await run($)
-  expect(spawns).toHaveLength(0)
-  expect(checks).toEqual([{ argv: CHECK, stdin: '{"type":"get_state"}\n' }])
-  expect(result.answer).toContain('pi would run openai-codex/gpt-6.1-sol through its openai-codex provider')
-  expect(result.answer).toContain("outside OpenAI's guidance for third-party tools")
-  expect(result.answer).toContain('Add a `model:` line')
-})
-
-test('a model line that pi resolves to its openai-codex provider is refused, even without the provider prefix', async ($, on) => {
-  const spawns: Spawn[] = []
-  const checks: { argv: string[] }[] = []
-  arrangePi(on, spawns, checks, { exitCode: 0, stdout: state(BLOCKED_PROVIDER, 'gpt-5.6-sol') })
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: gpt-5.6-sol\ngo' })
-  const { result } = await run($)
-  expect(spawns).toHaveLength(0)
-  expect(checks[0]?.argv).toEqual(['pi', '--mode', 'rpc', '--offline', ...SESSION, '--model', 'gpt-5.6-sol', '--no-mcp'])
-  expect(result.answer).toContain('pi would run openai-codex/gpt-5.6-sol')
-})
-
-test('a model check that fails, or names no model, refuses the run with what pi said', async ($, on) => {
-  const spawns: Spawn[] = []
-  arrangePi(on, spawns, [], {
-    exitCode: 1,
-    stdout: '',
-    stderr: 'Error: Model "nope" not found. Use --list-models to see available models.\n',
-  })
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: nope\ngo' })
-  const { result } = await run($)
-  expect(spawns).toHaveLength(0)
-  expect(result.answer).toBe(
-    'pi could not say which model it would run (Error: Model "nope" not found. Use --list-models to see available models.), so this message did not run.',
-  )
-  expect(pi.modelGuard.refusal(JSON.stringify({ type: 'response', command: 'get_state', success: true, data: {} }))).toContain(
-    'pi named no model',
-  )
-  expect(pi.modelGuard.refusal('')).toContain('pi did not say which model')
-})
-
-test("pi's model list leaves out the openai-codex provider", () => {
-  const listed = [
-    'provider      model             context  max-out  thinking  images',
-    'google        gemini-2.5-flash  1.0M     65.5K    yes       yes',
-    'openai-codex  gpt-6.1-sol       272K     128K     yes       yes',
-    '',
-  ].join('\n')
-  expect(pi.catalogue.ids(listed)).toEqual(['google/gemini-2.5-flash'])
 })
 
 test('the session registers an agent type for each harness on PATH', async ($, on) => {
@@ -201,7 +123,7 @@ test('the session registers an agent type for each harness on PATH', async ($, o
 
 test('pi needs a current Node too, for the step server, and says so instead of running', async ($, on) => {
   const spawns: Spawn[] = []
-  const store = arrange(on, spawns, split(lines), 0, [], undefined, '20.19.0\n', allowed)
+  const store = arrange(on, spawns, split(lines), 0, [], undefined, '20.19.0\n')
   store.seed('a1', { harness: 'pi' })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
@@ -288,7 +210,7 @@ test("pi's command ends the step with a call to fleet's tool, and the turn ends 
     { type: 'message_end', message: { role: 'assistant', usage: { input: 3, output: 4, cacheRead: 1, cacheWrite: 2 } } },
   ]
   const text = `${events.map((e) => JSON.stringify(e)).join('\n')}\n`
-  const store = arrange(on, spawns, [{ stream: 'stdout', text }], 0, [], undefined, NODE.stdout, allowed)
+  const store = arrange(on, spawns, [{ stream: 'stdout', text }])
   store.seed('a1', { harness: 'pi' })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result, calls } = await runTurn($)

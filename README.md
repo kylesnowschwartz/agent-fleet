@@ -7,7 +7,7 @@ A Claude Code plugin that adds the subagent types `fleet:codex` and `fleet:pi`. 
 Needs Node 22.18 or later on PATH, and at least one of:
 
 - the [Codex CLI](https://github.com/openai/codex) installed and signed in, and npm on PATH;
-- the [pi CLI](https://github.com/earendil-works/pi) (`npm install -g @earendil-works/pi-coding-agent`) with a provider set up other than its ChatGPT sign-in (`openai-codex`).
+- the [pi CLI](https://github.com/earendil-works/pi) (`npm install -g @earendil-works/pi-coding-agent`) with a provider set up.
 
 From a clone of this repository:
 
@@ -49,7 +49,6 @@ The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and ch
 - Codex loads your own `~/.codex` config and instructions files.
 - **pi never asks for permission**, in any mode: there are no dialogs for a pi agent. Outside read-only it has pi's default tools (read, bash, edit, write) and runs them as you, with no sandbox; a project's `.pi` resources load only where you have trusted the project in pi.
 - **pi read-only** (plan mode, or `tools: read`): pi gets only its `read`, `grep`, `find` and `ls` tools, no MCP servers, and none of the project's `.pi` resources. Your own pi extensions still load.
-- fleet refuses a pi run whose model is on pi's `openai-codex` provider, which signs in with a ChatGPT account and calls ChatGPT's backend: that route is outside OpenAI's guidance for third-party tools. Before each run fleet asks pi which model it would use (`pi --mode rpc` and its `get_state` command, with the run's own flags and session, which calls no model); a refused run says to add a `model:` line for another provider. pi's model list in the agent description leaves that provider out.
 
 ## Settings
 
@@ -109,7 +108,6 @@ Steps:
    | `thinking` | The values a `thinking:` line may take; empty refuses the line |
    | `unsafeReadOnly` | Optional: a project folder whose presence refuses a read-only run |
    | `readOnlyGuard` | Optional: a command run before a read-only run, whose output gives the environment that makes it safe |
-   | `modelGuard` | Optional: a command run before each run that says which model the harness would use, and `refusal()` to refuse that model |
    | `workerNote()` | Optional: a short text, given whether the run is read-only, put before the first prompt of an agent's harness session; without it the prompt goes unchanged |
    | `relay` | `{}` without an npm package; in the npm case, `install` with the folder name, package, lockfile paths from step 1, and entry script |
    | `start()` | The command a run spawns. ACP: call `acpStart()` from `hooks/acp/spec.ts` with an `AcpSpec` that maps permission modes to the agent's modes; `installed` is the entry script in the npm case. Own format: the harness's own argv, with the prompt as `input` |

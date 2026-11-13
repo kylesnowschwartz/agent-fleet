@@ -34,13 +34,6 @@ export type Adapter = {
     env(stdout: string): Record<string, string> | undefined
     readonly why: string
   }
-  // What a run asks the harness first, from the run's folder, to learn the model it would run: refusal says
-  // why that model may not run, or why the answer cannot tell; a check that fails refuses the run too.
-  readonly modelGuard?: {
-    argv(choice: Choice, agentId: string): readonly string[]
-    readonly stdin: string
-    refusal(stdout: string): string | undefined
-  }
   // Runs behind relay/relay.mjs, which needs Node 22.18 or later. install: an ACP adapter fleet installs
   // once from a lockfile it ships, into ~/.claude/agent-fleet/acp/<dir>; start then gets its entry point,
   // from the `latest` folder when the person chose to fetch the newest one instead. Without install, the

@@ -37,31 +37,13 @@ const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as 
 // such as the inbox still load. --no-mcp: a tool list keeps MCP tools unless it names them.
 const READ_ONLY = ['--tools', 'read,grep,find,ls', '-na', '--no-mcp']
 
-// The flags that decide which model a run gets: the model check asks pi with the same ones.
-const modelFlags = (choice: Choice, agentId: string) => [
+// The flags that pick the run's session, model and tools.
+const runFlags = (choice: Choice, agentId: string) => [
   '--session-id',
   `pi-${agentId}`,
   ...(choice.model ? ['--model', choice.model] : []),
   ...(choice.tools === 'read' ? READ_ONLY : []),
 ]
-
-// pi's openai-codex provider signs in with a ChatGPT account and calls ChatGPT's backend, which is
-// outside OpenAI's guidance for third-party tools.
-export const BLOCKED_PROVIDER = 'openai-codex'
-export const blockedRefusal = (model: string) =>
-  `pi would run ${model} through its ${BLOCKED_PROVIDER} provider, which signs in with a ChatGPT account and calls ChatGPT's backend. That is outside OpenAI's guidance for third-party tools, so fleet does not run it and this message did not run. Add a \`model:\` line for a model on another provider, such as one \`pi --list-models\` lists under google or anthropic.`
-
-// get_state's answer: the model pi resolved from the same flags, session and settings as the run.
-function modelRefusal(stdout: string): string | undefined {
-  for (const line of stdout.split('\n')) {
-    const raw = parse(line)
-    if (raw?.type !== 'response' || raw.command !== 'get_state') continue
-    const model = isRecord(raw.data) && isRecord(raw.data.model) ? raw.data.model : undefined
-    if (typeof model?.provider !== 'string') return 'pi named no model it would run, so this message did not run. Add a `model:` line.'
-    return model.provider === BLOCKED_PROVIDER ? blockedRefusal(`${model.provider}/${text(model.id)}`) : undefined
-  }
-  return 'pi did not say which model it would run, so this message did not run.'
-}
 
 function parse(line: string): Record<string, unknown> | undefined {
   try {
@@ -134,8 +116,8 @@ function outputOf(tool: string, args: Record<string, unknown>, result: unknown, 
 export const pi = {
   name: 'pi',
   bin: 'pi',
-  about: "pi CLI agent: any provider's model except pi's ChatGPT sign-in, pi's own tools (edits files); never asks you for permission.",
-  // A table under a header row: provider, model, then its limits. The blocked provider's models are not offered.
+  about: "pi CLI agent: any provider's model that pi offers, pi's own tools (edits files); never asks you for permission.",
+  // A table under a header row: provider, model, then its limits.
   catalogue: {
     argv: ['pi', '--list-models'],
     ids: (stdout: string) =>
@@ -143,22 +125,13 @@ export const pi = {
         .split('\n')
         .slice(1)
         .map((line) => line.trim().split(/\s+/))
-        .filter((cells): cells is [string, string, ...string[]] => cells.length >= 2 && cells[0] !== BLOCKED_PROVIDER)
+        .filter((cells): cells is [string, string, ...string[]] => cells.length >= 2)
         .map(([provider, model]) => `${provider}/${model}`),
   },
   tools: ['read', 'write'], // write: pi's default tools, the same as no tools line
   thinking: THINKING,
   // pi's own command, with the inbox extension: nothing to install.
   relay: {},
-  // pi's RPC mode answers get_state without calling a model; stdin's end stops it.
-  modelGuard: {
-    argv: (choice, agentId) => {
-      const flags = modelFlags(choice, agentId)
-      return ['pi', '--mode', 'rpc', '--offline', ...flags, ...(flags.includes('--no-mcp') ? [] : ['--no-mcp'])]
-    },
-    stdin: '{"type":"get_state"}\n',
-    refusal: modelRefusal,
-  },
   start: ({ choice, prompt, agentId, root, inbox }) => ({
     argv: [
       'pi',
@@ -167,7 +140,7 @@ export const pi = {
       'json',
       '-e',
       `${root}/pi-extension/inbox.ts`,
-      ...modelFlags(choice, agentId),
+      ...runFlags(choice, agentId),
       ...(choice.thinking ? ['--thinking', choice.thinking] : []),
     ],
     env: { PI_INBOX: inbox ?? '' },

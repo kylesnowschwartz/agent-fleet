@@ -86,16 +86,6 @@ async function readOnlyGuard($: Engine, adapter: Adapter): Promise<Readonly<Reco
   return (listed?.exitCode === 0 ? guard.env(listed.stdout) : undefined) ?? guard.why
 }
 
-// A model the harness may not run refuses the run; the string says why.
-async function modelGuard($: Engine, adapter: Adapter, choice: Choice, agentId: string): Promise<string | undefined> {
-  const guard = adapter.modelGuard
-  if (!guard) return undefined
-  const asked = await $.process.run(guard.argv(choice, agentId), { stdin: guard.stdin, timeoutMs: 30_000 }).catch(() => undefined)
-  if (asked?.exitCode === 0) return guard.refusal(asked.stdout)
-  const said = asked?.stderr.trim().split('\n').at(-1)
-  return `${adapter.name} could not say which model it would run${said ? ` (${said})` : ''}, so this message did not run.`
-}
-
 // A step that runs nothing: the agent's last answer again, or that its run was cut off (a session sent to
 // the background, or a reload mid-run). Handed back once, when the agent hands back; Claude Code takes the
 // last text as the answer even after a handback, so an answer already handed back is repeated as text.
@@ -269,8 +259,6 @@ async function begin(
     const refused = `${adapter.name} cannot run read-only here: ${guard}. ${anyway}`
     return refused
   }
-  const blocked = await modelGuard($, adapter, chosen, agentId)
-  if (blocked !== undefined) return blocked
   const prompt = notedPrompt(adapter, asked.prompt, record.session === undefined, chosen.tools === 'read')
   const ready = await relayReady(w, $, adapter, w.latest.has(adapter.name))
   if (typeof ready === 'string') return ready

@@ -59,4 +59,4 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - Codex in auto mode: the worker runs with the person's Codex permission profile, and Codex's own reviewer decides what leaves the sandbox.
 - Codex in other modes: a permission request shows as a dialog, except a plain `git add` or `git commit`.
 - Plan mode and `tools: read` are read-only.
-- pi never asks for permission: a pi worker has no dialogs and runs its tools as the person, with no sandbox, outside read-only. A pi model on its `openai-codex` provider is refused, including pi's own default when no model line is given; give a `model:` line for another provider.
+- pi never asks for permission: a pi worker has no dialogs and runs its tools as the person, with no sandbox, outside read-only.

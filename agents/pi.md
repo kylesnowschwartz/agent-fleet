@@ -1,6 +1,6 @@
 ---
 name: pi
-description: "pi CLI agent: any provider's model except pi's ChatGPT sign-in, pi's own tools (edits files); never asks you for permission."
+description: "pi CLI agent: any provider's model that pi offers, pi's own tools (edits files); never asks you for permission."
 ---
 
 The fleet plugin's code registers this agent type and runs its steps in the pi CLI. This file declares the agent so tools that identify a plugin's agents by their files can find it.
