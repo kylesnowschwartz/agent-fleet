@@ -66,7 +66,13 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - Treat the report as a claim: read the diff and run the tests yourself.
 - The answer ends with the model that ran.
 - A refusal or a denied permission is stated in the hand-back.
-- A hand-back with no model at its end means no model ran. For pi the usual cause is a provider with no credential in the session's environment: the keys come from the folder Claude Code started in, so a session started elsewhere can lack them. Tell the person; do not retry on the same provider.
+- A hand-back with no model at its end means no model ran.
+
+## When a worker does not start
+
+- **No credential for the provider.** A worker's harness reads its keys from two places: the harness's own stored sign-in (`/login` inside pi, `codex login`), which works in every folder, and the environment of the Claude Code session, which holds only what the folder Claude Code started in loads. A key that exists only in one project's environment is missing in a session started in another folder, so the same agent works in one session and fails in the next. Check whether the variable is set by name, never print its value, and tell the person; do not retry on the same provider.
+- **The agent type is not offered.** fleet registers an agent type only when its CLI is on PATH at session start.
+- **A named model is refused.** fleet reads the model file at session start, so a name added since then needs a restart.
 
 ## Permissions
 
