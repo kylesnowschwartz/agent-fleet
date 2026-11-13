@@ -2,7 +2,7 @@
 // Compares the model file's names with each harness's live model list. Read-only: it writes no file.
 // The list commands and their parsing mirror `catalogue` in hooks/adapters/pi.ts and hooks/adapters/codex.ts.
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -173,4 +173,5 @@ function fail(message, usage = true) {
   return 2
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main(process.argv.slice(2))
+// The plugin folder can sit behind a symlink, so both paths are resolved before they are compared.
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) process.exitCode = main(process.argv.slice(2))

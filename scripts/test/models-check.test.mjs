@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -107,4 +107,13 @@ test('an unreadable or invalid model file, or a bad argument, exits nonzero', ()
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: dir } })
     assert.equal(r.status, 2, args.join(' '))
   }
+})
+
+test('the script runs when its path goes through a symlink', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'models-check-'))
+  const file = join(dir, 'models.json')
+  writeFileSync(file, JSON.stringify(FILE))
+  symlinkSync(join(root, 'scripts'), join(dir, 'linked'))
+  const out = execFileSync(process.execPath, [join(dir, 'linked/models-check.mjs'), '--file', file], { encoding: 'utf8', env: { PATH: dir } })
+  assert.equal(JSON.parse(out).skipped.length, 2)
 })
