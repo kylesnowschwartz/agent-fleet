@@ -77,7 +77,10 @@ export function expectCodexSpawn(spawn: Spawn | undefined, root: string) {
 
 export const ENV = { TMPDIR: '/tmp', HOME: '/home/u' }
 
-export function bottom(on: TestOn, writes?: Write[] | 'reject', env: Record<string, string> = ENV, version = NODE.stdout) {
+// ran: a test's answer to any other command it runs, such as a harness's model check; undefined passes it on.
+export type Ran = (argv: readonly string[], stdin: string | undefined) => typeof NODE | undefined
+
+export function bottom(on: TestOn, writes?: Write[] | 'reject', env: Record<string, string> = ENV, version = NODE.stdout, ran?: Ran) {
   mock.env(on, env)
   on('agent.list', () => ({ value: [AGENT] }))
   on('fs.write', (_, e) => {
@@ -87,7 +90,7 @@ export function bottom(on: TestOn, writes?: Write[] | 'reject', env: Record<stri
   })
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e, next) => next(e))
-  node(on, version)
+  node(on, version, ran)
   // codex-acp is installed; no folder holds a project .codex.
   on('fs.stat', (_, e, next) => {
     if (e.path === ENTRY) return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
@@ -100,8 +103,12 @@ export function bottom(on: TestOn, writes?: Write[] | 'reject', env: Record<stri
 
 // Every harness checks Node first, for the step server: a current one, and anything else run passes on.
 export const NODE = { exitCode: 0, stdout: '26.12.1\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
-export function node(on: TestOn, version = NODE.stdout) {
-  on('process.run', (_, e, next) => (e.argv[0] === 'node' ? { value: { ...NODE, stdout: version } } : next(e)))
+export function node(on: TestOn, version = NODE.stdout, ran?: Ran) {
+  on('process.run', (_, e, next) => {
+    if (e.argv[0] === 'node') return { value: { ...NODE, stdout: version } }
+    const answer = ran?.(e.argv, e.init?.stdin)
+    return answer ? { value: answer } : next(e)
+  })
 }
 
 export function arrange(
@@ -112,8 +119,9 @@ export function arrange(
   rows: SessionMessage[] = [],
   writes?: Write[] | 'reject',
   version = NODE.stdout,
+  ran?: Ran,
 ) {
-  const store = bottom(on, writes, ENV, version)
+  const store = bottom(on, writes, ENV, version, ran)
   on('session.messages', () => ({ value: rows }))
   on('process.spawn', async function* (_, e) {
     spawns.push({ argv: [...e.argv], input: e.input, env: e.env })
