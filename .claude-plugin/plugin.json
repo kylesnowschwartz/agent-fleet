@@ -14,6 +14,12 @@
       "description": "A harness run longer than this is stopped and its partial output returned.",
       "default": 30
     },
+    "codexAutoProfile": {
+      "type": "string",
+      "title": "Codex profile in auto mode",
+      "description": "The name of a Codex permission profile from your Codex config, for example workspace-auto. A fleet Codex agent started while Claude Code is in auto mode runs with that profile, so Codex's own reviewer decides what leaves the sandbox instead of a dialog. Empty (default): Codex asks you in a dialog.",
+      "default": ""
+    },
     "codexAcp": {
       "type": "string",
       "title": "Codex ACP adapter",

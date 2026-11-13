@@ -51,6 +51,7 @@ export type Adapter = {
     guard?: Readonly<Record<string, string>>
     mode: Mode
     installed?: string
+    autoProfile?: string // the codexAutoProfile setting, validated; undefined when empty
   }): ProcessSpawnRequest
   // A permission question fleet allows once itself, without asking the person; without it every question is asked.
   allowsUnasked?(ask: Ask): boolean

@@ -118,12 +118,18 @@ function handsBack(e: { permissionMode?: string; isTeammate?: boolean; workflow?
   return e.permissionMode === 'auto' && !e.isTeammate && e.workflow === undefined && !e.fork
 }
 
+// A profile name goes into codex's session mode id, so only these characters reach it.
+const PROFILE_NAME = /^[A-Za-z0-9_.:-]+$/
+
 export const register: Register = (on, options) => {
   const asked = options.timeoutMinutes
+  const profile = typeof options.codexAutoProfile === 'string' ? options.codexAutoProfile.trim() : ''
+  const profileValid = PROFILE_NAME.test(profile)
   const world: World = {
     adapters: new Map<string, Adapter>(HARNESSES.map((adapter) => [adapter.name, adapter])),
     // The codexAcp setting: codex-acp's newest, rather than the version fleet pins.
     latest: new Set(options.codexAcp === 'latest' ? ['codex'] : []),
+    ...(profileValid ? { autoProfile: profile } : {}),
     timeoutMinutes: typeof asked === 'number' && Number.isFinite(asked) && asked > 0 ? asked : 30,
     turns: new Map(),
     seeds: new Map(),
@@ -155,6 +161,10 @@ export const register: Register = (on, options) => {
   })
   on('session.start', async ($, e, next) => {
     const started = await next(e)
+    if (profile !== '' && !profileValid)
+      $.ui.log(
+        'fleet ignored the codexAutoProfile setting: a Codex profile name has only letters, digits, _, -, . and :. Codex agents in auto mode ask you in a dialog.',
+      )
     // Best effort: a hook that throws is skipped whole, and the agents below must still register.
     await $.session
       .model()

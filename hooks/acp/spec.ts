@@ -40,8 +40,14 @@ export type AcpSpec = {
   readonly command: readonly string[] // the ACP agent, as the relay starts it
   readonly env?: Readonly<Record<string, string>>
   readonly steer: 'steering' | 'prompt' // how a message reaches a running prompt: the relay's RELAY_STEER
-  // readOnly: plan mode or a read-only run; the rest by Claude Code's permission mode.
-  readonly modes: { readonly readOnly: AcpMode; readonly bypassPermissions: AcpMode; readonly dontAsk: AcpMode; readonly default: AcpMode }
+  // readOnly: plan mode or a read-only run; the rest by Claude Code's permission mode, auto falling back to default.
+  readonly modes: {
+    readonly readOnly: AcpMode
+    readonly bypassPermissions: AcpMode
+    readonly dontAsk: AcpMode
+    readonly default: AcpMode
+    readonly auto?: AcpMode
+  }
   readonly thinking?: string // the config option a thinking level sets
 }
 
@@ -65,6 +71,7 @@ export function acpMode(spec: AcpSpec, readOnly: boolean, mode: Mode): AcpMode {
   if (readOnly || mode === 'plan') return spec.modes.readOnly
   if (mode === 'bypassPermissions') return spec.modes.bypassPermissions
   if (mode === 'dontAsk') return spec.modes.dontAsk
+  if (mode === 'auto' && spec.modes.auto) return spec.modes.auto
   return spec.modes.default
 }
 

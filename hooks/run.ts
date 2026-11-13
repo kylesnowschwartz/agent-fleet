@@ -184,7 +184,18 @@ export async function* run(
   }
   const description = stepOf(w.records.get(agentId)?.description ?? '')
   const named = description ? `${description} · ` : ''
-  const request = adapter.start({ choice, prompt, session, agentId, root: $.plugin.root, inbox: inbox?.path, guard, mode, installed })
+  const request = adapter.start({
+    choice,
+    prompt,
+    session,
+    agentId,
+    root: $.plugin.root,
+    inbox: inbox?.path,
+    guard,
+    mode,
+    installed,
+    autoProfile: w.autoProfile,
+  })
   const s: RunState = {
     writer: new StepWriter(block),
     answeredBy: '',

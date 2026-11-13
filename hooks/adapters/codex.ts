@@ -39,9 +39,14 @@ export const CODEX: AcpSpec = {
   thinking: 'reasoning_effort',
 }
 
-export function codexMode(choice: Choice, mode: Mode): AcpMode {
-  return acpMode(CODEX, choice.tools === 'read', mode)
+// autoProfile: in auto mode, codex takes approvals, reviewer and sandbox from that profile in the person's
+// Codex config; the relay still asks for anything codex hands over.
+export function codexMode(choice: Choice, mode: Mode, autoProfile?: string): AcpMode {
+  return acpMode(codexSpec(autoProfile), choice.tools === 'read', mode)
 }
+
+const codexSpec = (autoProfile?: string): AcpSpec =>
+  autoProfile ? { ...CODEX, modes: { ...CODEX.modes, auto: { agentMode: `permission-profile:${autoProfile}`, policy: 'ask' } } } : CODEX
 
 export const codex = {
   name: 'codex',
@@ -111,12 +116,12 @@ export const codex = {
       }
     },
   },
-  start: ({ choice, prompt, session, root, inbox, guard, mode, installed }) => {
-    const readOnly = codexMode(choice, mode).agentMode === 'read-only'
+  start: ({ choice, prompt, session, root, inbox, guard, mode, installed, autoProfile }) => {
+    const readOnly = codexMode(choice, mode, autoProfile).agentMode === 'read-only'
     // Fail closed: without the guard, MCP servers would run outside the read-only sandbox.
     if (readOnly && guard === undefined) throw new Error('codex cannot prove read-only without its MCP guard')
     if (installed === undefined) throw new Error('codex-acp is not installed')
-    return acpStart(CODEX, {
+    return acpStart(codexSpec(autoProfile), {
       root,
       prompt,
       readOnly: choice.tools === 'read',

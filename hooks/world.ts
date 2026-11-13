@@ -17,6 +17,7 @@ export type World = Steps &
   Installs & {
     adapters: ReadonlyMap<string, Adapter>
     latest: ReadonlySet<string> // harnesses whose ACP adapter installs the newest, not the pinned one
+    autoProfile?: string // the Codex permission profile an auto-mode run uses
     timeoutMinutes: number
     turns: Map<string, Turn>
     seeds: Map<string, string> // a spawn's prompt, until its first turn starts

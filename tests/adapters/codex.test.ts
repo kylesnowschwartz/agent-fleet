@@ -672,3 +672,76 @@ test("a git add that don't-ask mode denies stays denied", async ($, on) => {
   expect(asked).toEqual([])
   expect(result.answer).toContain('codex was denied permission to:\n- run `git add sum.py`')
 })
+
+test('codexAutoProfile sets the codex mode in auto mode only, never in a read-only run', () => {
+  const profile = { agentMode: 'permission-profile:workspace-auto', policy: 'ask' }
+  expect(codexMode({}, 'auto', 'workspace-auto')).toEqual(profile)
+  expect(codexMode({}, 'auto')).toEqual({ agentMode: 'workspace-write', policy: 'ask' })
+  expect(codexMode({}, 'default', 'workspace-auto')).toEqual({ agentMode: 'workspace-write', policy: 'ask' })
+  expect(codexMode({}, 'acceptEdits', 'workspace-auto')).toEqual({ agentMode: 'workspace-write', policy: 'ask' })
+  expect(codexMode({ tools: 'read' }, 'auto', 'workspace-auto')).toEqual({ agentMode: 'read-only', policy: 'deny' })
+  expect(codexMode({}, 'plan', 'workspace-auto')).toEqual({ agentMode: 'read-only', policy: 'deny' })
+  expect(codexMode({}, 'bypassPermissions', 'workspace-auto')).toEqual({ agentMode: 'workspace-write', policy: 'allow' })
+  expect(codexMode({}, 'dontAsk', 'workspace-auto')).toEqual({ agentMode: 'workspace-write', policy: 'deny' })
+})
+
+test(
+  'an auto-mode run uses the codexAutoProfile profile and still asks',
+  { options: { codexAutoProfile: 'workspace-auto' } },
+  async ($, on) => {
+    const spawns: Spawn[] = []
+    arrange(on, spawns, undefined, { mode: 'auto' })
+    await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+    await runTurn($)
+    expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'permission-profile:workspace-auto', RELAY_POLICY: 'ask' })
+  },
+)
+
+test('a default-mode run ignores codexAutoProfile', { options: { codexAutoProfile: 'workspace-auto' } }, async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  await runTurn($)
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write', RELAY_POLICY: 'ask' })
+})
+
+test(
+  'a read-only auto-mode run stays read-only with codexAutoProfile set',
+  { options: { codexAutoProfile: 'workspace-auto' } },
+  async ($, on) => {
+    const spawns: Spawn[] = []
+    arrange(on, spawns, undefined, { mode: 'auto' })
+    await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: read\nlook' })
+    await runTurn($)
+    expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'read-only', RELAY_POLICY: 'deny' })
+  },
+)
+
+test('an auto-mode run with no codexAutoProfile works in the workspace sandbox', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, undefined, { mode: 'auto' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  await runTurn($)
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write', RELAY_POLICY: 'ask' })
+})
+
+test(
+  'an invalid codexAutoProfile is ignored and said once at session start',
+  { options: { codexAutoProfile: 'x; rm -rf ~' } },
+  async ($, on) => {
+    const logged: string[] = []
+    on('ui.log', (_, e) => {
+      logged.push(e.text)
+      return { value: undefined }
+    })
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('session.model', () => ({ value: 'claude-haiku-5-5' }))
+    const spawns: Spawn[] = []
+    arrange(on, spawns, undefined, { mode: 'auto' })
+    await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+    await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+    await runTurn($)
+    expect(logged.filter((line) => line.includes('fleet ignored the codexAutoProfile setting'))).toHaveLength(1)
+    expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write', RELAY_POLICY: 'ask' })
+  },
+)

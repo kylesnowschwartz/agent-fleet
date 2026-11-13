@@ -35,6 +35,7 @@ A message to a running agent reaches Codex at its next step; a message starting 
 - **Otherwise:** Codex works in its workspace sandbox and asks before going past it. Codex also edits outside a Git repository.
 - A Codex question shows in Claude Code's dialog with only a one-time allow and a deny, so no approval outlives the run. No answer, or `claude -p`, is a deny. Bypass mode approves every question; don't-ask mode denies every one.
 - Codex's sandbox keeps `.git` read-only, so it asks before each `git add` and `git commit`. In the default mode fleet allows a plain `git add` or `git commit` once without asking you, and shows it as a step. Anything else is asked: `--amend`, any option before the subcommand, shell operators or substitution, and every other git write.
+- **Auto mode with `codexAutoProfile` set:** Codex runs with that permission profile from your Codex config, so Codex's own reviewer, not you, approves what leaves the sandbox, including network requests if the profile allows them. Anything Codex still hands to fleet shows in the dialog. A read-only run stays read-only.
 - When Codex starts its own subagent, fleet approves that `Agent` call without asking you.
 - fleet's code registers `fleet:codex`; `agents/codex.md` declares the same agent so tools that identify a plugin's agents by their files, such as a permission gate on `Agent` calls, can find it.
 - Codex loads your own `~/.codex` config and instructions files.
@@ -44,6 +45,7 @@ A message to a running agent reaches Codex at its next step; a message starting 
 In `/config`, or `pluginConfigs` in `settings.json`:
 
 - `timeoutMinutes` (default 30): a longer run is stopped; its partial output is kept.
+- `codexAutoProfile` (default empty): the name of a Codex permission profile, such as `workspace-auto`. A Codex agent started while Claude Code is in auto mode runs with it, and Codex's reviewer approves its requests instead of you. Empty keeps the dialog. A name with characters other than letters, digits, `_`, `-`, `.` and `:` is ignored, and fleet says so in its log at session start.
 - `codexAcp` (default `pinned`): `pinned` installs the locked codex-acp, hash-checked, with no install scripts. `latest` installs the newest codex-acp from npm once per Claude Code session.
 
 Claude Code does not know a Codex model's context size and would stop the agent at 200k tokens. While a Claude model is the main one, fleet sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS` to 1000000000, unless you set it yourself, and removes its own value when `/model` switches to a non-Claude model.
