@@ -114,7 +114,7 @@ function outputOf(tool: string, args: Record<string, unknown>, result: unknown, 
 }
 
 // The last stderr line pi prints when the chosen model's provider has no credential.
-const NO_CREDENTIAL = /^No API key found for (\S+?)\.?$/m
+export const NO_CREDENTIAL = /^No API key found for (\S+?)\.?$/m
 
 export const pi = {
   name: 'pi',

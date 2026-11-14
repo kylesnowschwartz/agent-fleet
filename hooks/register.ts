@@ -3,6 +3,7 @@ import { drawCall, drawGroup } from './acp/render'
 import { answerCall, CHILD_CALL, endJob, waitStep } from './acp/steps'
 import type { Adapter } from './adapter'
 import { waitChild, woken } from './children'
+import { checkContacts } from './drift'
 import { respond, textChunks } from './handback'
 import { HARNESSES } from './harnesses'
 import { type NamedModels, registerAgent, reloadModelFile } from './model-file'
@@ -173,6 +174,7 @@ export const register: Register = (on, options) => {
   })
   on('session.start', async ($, e, next) => {
     const started = await next(e)
+    checkContacts($)
     if (profile !== '' && !profileValid)
       $.ui.log(
         'fleet ignored the codexAutoProfile setting: a Codex profile name has only letters, digits, _, -, . and :. Codex agents in auto mode ask you in a dialog.',
