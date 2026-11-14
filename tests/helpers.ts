@@ -236,8 +236,3 @@ export function agentStore(on: TestOn, records: Record<string, Partial<AgentReco
     held,
   }
 }
-
-// A test's process.run answer for the session-start version check: no codex or pi is found, so it runs no
-// probe and logs and writes nothing. Undefined for any other command.
-export const noVersionCheck = (argv: readonly string[]) =>
-  argv[1] === '--version' && (argv[0] === 'codex' || argv[0] === 'pi') ? { value: { ...NODE, exitCode: 127, stdout: '' } } : undefined

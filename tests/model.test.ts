@@ -2,7 +2,6 @@ import type { AgentSpawnInput, SessionMessage } from 'claude-code'
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 import { codex } from '../hooks/adapters/codex'
 import { helpOf } from '../hooks/prompt'
-import { noVersionCheck } from './helpers'
 
 type On = Parameters<TestBody>[1]
 
@@ -113,8 +112,6 @@ function codexOnPath(on: On, store: Map<string, unknown>, listing: { exitCode: n
   on('session.model', () => ({ value: 'claude-haiku-5-5' }))
   const cwds: (string | undefined)[] = []
   on('process.run', (_, e) => {
-    const absent = noVersionCheck(e.argv)
-    if (absent) return absent
     cwds.push(e.init?.cwd)
     return { value: { ...listing, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })

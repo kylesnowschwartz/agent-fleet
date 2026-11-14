@@ -3,7 +3,6 @@ import { codex } from '../hooks/adapters/codex'
 import { pi } from '../hooks/adapters/pi'
 import { MODEL_FILE } from '../hooks/model-file'
 import { retiredIds } from '../hooks/model-freshness'
-import { noVersionCheck } from './helpers'
 
 type On = Parameters<TestBody>[1]
 
@@ -48,9 +47,7 @@ function session(on: On, listing: { exitCode: number; stdout: string }, checked?
     return { value: undefined }
   })
   on('clock.now', () => ({ value: NOW }))
-  on('process.run', (_, e) => {
-    const absent = noVersionCheck(e.argv)
-    if (absent) return absent
+  on('process.run', () => {
     if (listing.exitCode !== 0) settle()
     return { value: { ...listing, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
