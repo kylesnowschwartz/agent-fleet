@@ -116,7 +116,12 @@ pnpm test:relay  # the relay against a fake ACP agent, and each harness's agent 
 pnpm test:mcp    # the step server
 pnpm test:scripts  # the model file check against recorded list output
 pnpm types:check   # the typings match the installed claude
+node scripts/contacts-check.mjs   # the installed codex and pi still answer as fleet reads them
 ```
+
+`scripts/contacts-check.mjs` probes each point where fleet relies on another party's format: `codex debug models`, `codex mcp list --json --disable plugins`, `codex app-server`, `pi --list-models`, every flag fleet passes to `pi -p --mode json` with the session line and the missing-credential line it prints, and a pi major version matching the one in `package.json`. It runs in an empty home with a cleared environment, needs no login and makes no model call, and takes the argv and parsers from `hooks/adapters/`. It prints one line per failed contact point and exits 1. Run it with `node`, not through pnpm: pnpm puts the type-only pi in `node_modules/.bin` ahead of the installed one.
+
+`.github/workflows/contacts.yml` runs daily and by hand from the Actions tab. It installs the newest Claude Code, Codex CLI and pi, prints their versions, then runs the contact check and every test suite but `typecheck`, which needs the typings only an interactive session writes. It uses no secrets; GitHub's own notification reports a failed run.
 
 To run the plugin from this folder, start `claude --plugin-dir .` here. For that session it takes the place of the installed copy, and Claude Code reloads the hooks module when a file changes, so a change needs no version bump and no reinstall. A release is needed only to update the copy that other sessions install.
 
