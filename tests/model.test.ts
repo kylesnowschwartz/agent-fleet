@@ -2,6 +2,7 @@ import type { AgentSpawnInput, SessionMessage } from 'claude-code'
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 import { codex } from '../hooks/adapters/codex'
 import { helpOf } from '../hooks/prompt'
+import { noVersionCheck } from './helpers'
 
 type On = Parameters<TestBody>[1]
 
@@ -112,8 +113,9 @@ function codexOnPath(on: On, store: Map<string, unknown>, listing: { exitCode: n
   on('session.model', () => ({ value: 'claude-haiku-5-5' }))
   const cwds: (string | undefined)[] = []
   on('process.run', (_, e) => {
-    // The listing alone, which the background version check may also run.
-    if (e.argv.join(' ') === 'codex debug models') cwds.push(e.init?.cwd)
+    const absent = noVersionCheck(e.argv)
+    if (absent) return absent
+    cwds.push(e.init?.cwd)
     return { value: { ...listing, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   const described: string[] = []
@@ -130,7 +132,7 @@ test("a description names the harness's first model from its last listing, and t
   await $.session.start({ cwd: '/', surface: null, isInteractive: false })
   await stored
   // From home, so no project's own config loads.
-  expect([...new Set(cwds)]).toEqual(['/home/u'])
+  expect(cwds).toEqual(['/home/u'])
   expect(described[0]).toContain('`model: gpt-6-luna`')
   expect(store.get('models.codex')).toEqual(['gpt-6.1-sol'])
 })
