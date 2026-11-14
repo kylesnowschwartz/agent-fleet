@@ -1,4 +1,5 @@
-import { expect, type TestBody, test } from 'claude-code/testing'
+import type { AgentSpawnInput } from 'claude-code'
+import { expect, mock, type TestBody, test } from 'claude-code/testing'
 import type { Adapter } from '../hooks/adapter'
 import { codex } from '../hooks/adapters/codex'
 import { pi } from '../hooks/adapters/pi'
@@ -180,4 +181,59 @@ test('a skipped part is logged once at session start', async ($, on) => {
   expect(logged.filter((line) => line.includes('fleet skipped'))).toEqual([
     `fleet skipped "gemini": fleet has no harness of that name in ~/${MODEL_FILE}.`,
   ])
+})
+
+// codex on PATH, with a model file the test can change mid-session.
+function liveFile(on: On, holder: { file: unknown }) {
+  const described: string[] = []
+  const shown: string[] = []
+  mock.env(on, { PATH: '/opt/bin', HOME: '/home/u' })
+  on('fs.stat', (_, e) => {
+    if (e.path !== '/opt/bin/codex') throw new Error('ENOENT')
+    return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
+  })
+  on('fs.read', (_, e, next) => (e.path === `/home/u/${MODEL_FILE}` ? { value: JSON.stringify(holder.file) } : next(e)))
+  on('store.get', (_, e) => ({ value: e.key === 'models.codex' ? LISTED : undefined }))
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('ui.log', () => ({ value: undefined }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.model', () => ({ value: 'claude-haiku-5-5' }))
+  on('agent.register', (_, e) => {
+    described.push(e.description)
+    return { value: { agent: `fleet:${e.name}` } }
+  })
+  on('agent.spawn', (_, e) => {
+    shown.push(e.description)
+    return { model: e.model ?? '', agentId: 'a1' }
+  })
+  return { described, shown }
+}
+
+const SPAWN: AgentSpawnInput = {
+  tool_use_id: 'toolu_spawn',
+  subagentType: 'fleet:codex',
+  prompt: 'go',
+  description: 'd',
+  provider: { plugin: 'engine', tier: 'core' },
+  parentModel: 'haiku',
+  background: true,
+  fork: false,
+}
+
+test('a name added to the model file mid-session works at the next agent start and renews the description', async ($, on) => {
+  const holder: { file: unknown } = { file: FILE }
+  const { described, shown } = liveFile(on, holder)
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+  holder.file = { codex: { models: { ...FILE.codex.models, quick: { model: 'gpt-6-luna', thinking: 'low' } } } }
+  await $.agent.spawn({ ...SPAWN, prompt: 'model: quick\n\ngo' })
+  expect(shown).toEqual(['d · gpt-6-luna · low'])
+  expect(described).toHaveLength(2)
+  expect(described[1]).toContain('quick')
+})
+
+test('an unchanged model file registers nothing again at an agent start', async ($, on) => {
+  const { described } = liveFile(on, { file: FILE })
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+  await $.agent.spawn({ ...SPAWN, prompt: 'go' })
+  expect(described).toHaveLength(1)
 })

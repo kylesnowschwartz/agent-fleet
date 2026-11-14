@@ -5,11 +5,10 @@ import type { Adapter } from './adapter'
 import { waitChild, woken } from './children'
 import { respond, textChunks } from './handback'
 import { HARNESSES } from './harnesses'
-import { type NamedModels, readModelFile } from './model-file'
+import { type NamedModels, registerAgent, reloadModelFile } from './model-file'
 import { cachedModels, refreshModels } from './models'
-import { defaultModel, descriptionOf, modelOf, promptOf } from './prompt'
+import { defaultModel, modelOf, promptOf } from './prompt'
 import { createRecord, recordOf, updateRecord } from './record'
-import { notActivePrompt } from './run'
 import { sendMessage, steer, typed } from './steer'
 import { adapterOf, turnStep } from './turn'
 import type { World } from './world'
@@ -139,6 +138,8 @@ export const register: Register = (on, options) => {
     latest: new Set(options.codexAcp === 'latest' ? ['codex'] : []),
     ...(profileValid ? { autoProfile: profile } : {}),
     named: new Map(),
+    modelText: '',
+    registered: new Set(),
     timeoutMinutes: typeof asked === 'number' && Number.isFinite(asked) && asked > 0 ? asked : 30,
     turns: new Map(),
     seeds: new Map(),
@@ -175,10 +176,7 @@ export const register: Register = (on, options) => {
       $.ui.log(
         'fleet ignored the codexAutoProfile setting: a Codex profile name has only letters, digits, _, -, . and :. Codex agents in auto mode ask you in a dialog.',
       )
-    // Read once: a change to the model file takes a restart.
-    const file = await readModelFile($, world.adapters)
-    world.named = file.named
-    for (const line of file.skipped) $.ui.log(line)
+    await reloadModelFile($, world)
     // Best effort: a hook that throws is skipped whole, and the agents below must still register.
     await $.session
       .model()
@@ -191,14 +189,8 @@ export const register: Register = (on, options) => {
       if (!(await onPath($, adapter.bin))) continue
       const models = await cachedModels($, adapter)
       void refreshModels($, adapter).catch(() => undefined)
-      await $.agent.register({
-        name: adapter.name,
-        description: descriptionOf(adapter, models, world.named.get(adapter.name)),
-        prompt: notActivePrompt(adapter.name),
-        // Agent: a harness's own subagents show as agents nested under this one (hooks/acp/children.ts).
-        tools: [world.tool, 'Agent'],
-        model: adapter.name,
-      })
+      world.registered.add(adapter.name)
+      await registerAgent($, world, adapter, models)
     }
     return started
   })
@@ -262,6 +254,7 @@ export const register: Register = (on, options) => {
     // No request reaches Claude: the agent's model is the harness's, which Claude Code stamps on every
     // response fleet makes up. Claude Code takes gateway model ids. The task shows what was asked for.
     // A resume keeps what its agent started with; a workflow agent's description is the script's.
+    if (adapter && !e.resume) await reloadModelFile($, world).catch(() => undefined)
     const choice = adapter && !e.resume ? await choiceOf($, adapter, e.prompt, world.named.get(adapter.name)) : undefined
     const shown = choice && !e.workflow ? [choice.model, choice.thinking].filter(Boolean).join(' · ') : ''
     // The agent's first step can run before next returns: adapterOf waits for this record rather than guess.

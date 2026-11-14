@@ -1,7 +1,10 @@
 import type { EngineInterface } from 'claude-code'
 import { isRecord } from './acp/json'
 import type { Adapter } from './adapter'
-import { isModel } from './prompt'
+import { cachedModels } from './models'
+import { descriptionOf, isModel } from './prompt'
+import { notActivePrompt } from './run'
+import type { World } from './world'
 
 // One harness's named model combinations from ~/.claude/agent-fleet/models.json. model is a model id, or
 // for a harness with tiers a tier word, resolved as a model line is.
@@ -62,12 +65,38 @@ export function parseModelFile(text: string, adapters: Known): { named: Map<stri
   return { named, skipped }
 }
 
-// Read once at session start. A missing file is no model file.
+// A missing file is no model file. text is the file as read, so a caller can tell an unchanged file.
 export async function readModelFile(
   $: Pick<EngineInterface, 'env' | 'fs'>,
   adapters: Known,
-): Promise<{ named: Map<string, NamedModels>; skipped: string[] }> {
+): Promise<{ named: Map<string, NamedModels>; skipped: string[]; text: string }> {
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
   const text = home ? await $.fs.read(`${home}/${MODEL_FILE}`).catch(() => undefined) : undefined
-  return typeof text === 'string' ? parseModelFile(text, adapters) : { named: new Map(), skipped: [] }
+  return typeof text === 'string' ? { ...parseModelFile(text, adapters), text } : { named: new Map(), skipped: [], text: '' }
+}
+
+// The harness's agent type, with the model file's names in its description.
+export function registerAgent($: Pick<EngineInterface, 'agent'>, world: World, adapter: Adapter, models: readonly string[]) {
+  return $.agent.register({
+    name: adapter.name,
+    description: descriptionOf(adapter, models, world.named.get(adapter.name)),
+    prompt: notActivePrompt(adapter.name),
+    // Agent: a harness's own subagents show as agents nested under this one (hooks/acp/children.ts).
+    tools: [world.tool, 'Agent'],
+    model: adapter.name,
+  })
+}
+
+// Read at session start and at each agent start. A changed file logs its skipped parts and renews each
+// registered description, which the model sees from its next turn; an unchanged one costs one read.
+export async function reloadModelFile($: Pick<EngineInterface, 'env' | 'fs' | 'ui' | 'agent' | 'store'>, world: World): Promise<void> {
+  const file = await readModelFile($, world.adapters)
+  if (file.text === world.modelText) return
+  world.modelText = file.text
+  world.named = file.named
+  for (const line of file.skipped) $.ui.log(line)
+  for (const name of world.registered) {
+    const adapter = world.adapters.get(name)
+    if (adapter) await registerAgent($, world, adapter, await cachedModels($, adapter)).catch(() => undefined)
+  }
 }

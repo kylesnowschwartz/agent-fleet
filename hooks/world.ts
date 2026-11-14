@@ -20,7 +20,9 @@ export type World = Steps &
     latest: ReadonlySet<string> // harnesses whose ACP adapter installs the newest, not the pinned one
     autoProfile?: string // the Codex permission profile an auto-mode run uses
     timeoutMinutes: number
-    named: Map<string, NamedModels> // each harness's part of the model file, read at session start
+    named: Map<string, NamedModels> // each harness's part of the model file, read at session start and each agent start
+    registered: Set<string> // harnesses given an agent type this session
+    modelText: string // the model file as last read, empty when missing
     turns: Map<string, Turn>
     seeds: Map<string, string> // a spawn's prompt, until its first turn starts
     others: Set<string> // agents that are not fleet's

@@ -17,6 +17,6 @@ The model file `~/.claude/agent-fleet/models.json` names literal model ids. This
 2. Tell the person the differences in plain words, one line each. If there are none, say so and stop.
 3. Ask which changes to make. Offer concrete edits, such as "point `fast` at `google/gemini-3.8-flash`" or "remove `thinking` from `kimi-fast`".
 4. Edit the model file only for the changes the person chose. Keep its other entries and formatting.
-5. Tell the person to restart Claude Code: fleet reads the model file at session start.
+5. Tell the person the change applies at the next fleet agent start; no restart is needed.
 
 Never print credentials or environment variable values, and never edit the file without the person's choice.

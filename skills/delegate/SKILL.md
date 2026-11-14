@@ -75,7 +75,7 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - **No credential for the provider.** A worker's harness reads its keys from two places: the harness's own stored sign-in (`/login` inside pi, `codex login`), which works in every folder, and the environment of the Claude Code session, which holds only what the folder Claude Code started in loads. A key that exists only in one project's environment is missing in a session started in another folder, so the same agent works in one session and fails in the next. Check whether the variable is set by name, never print its value, and tell the person; do not retry on the same provider.
 - **A key command fails.** A pi provider can take its key from a shell command in pi's `models.json`. When that command fails, the hand-back names the command and leaves out the command's own message, so run the command by hand to read the reason, such as an expired cloud sign-in.
 - **The agent type is not offered.** fleet registers an agent type only when its CLI is on PATH at session start.
-- **A named model is refused.** fleet reads the model file at session start, so a name added since then needs a restart.
+- **A named model is refused.** fleet reads the model file at each agent start, so the name is missing from the file under that harness, or that part of the file was skipped; fleet logs one line per skipped part.
 - **A named model's id is not offered by the harness.** The model file holds literal ids, and a provider can retire one. The person runs `/fleet:models` to compare the file with each harness's live list.
 
 ## Permissions
