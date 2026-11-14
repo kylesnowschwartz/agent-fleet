@@ -25,6 +25,7 @@ function host(over: Record<string, ProcessRunResult> = {}) {
     'codex debug models': ok(MODELS),
     'codex mcp list --json --disable plugins': ok('[{"name":"a"}]'),
     'codex app-server --help': ok('Usage'),
+    'codex login status': ok('Logged in using ChatGPT'),
     'pi --list-models': ok(PI_TABLE),
     'sh -c': ok('/usr/bin'),
     'mktemp -d': ok('/tmp/probe\n'),
@@ -50,7 +51,7 @@ test('unchanged versions run no probe and stay silent', async () => {
   const { lines, passed } = await driftLines(run, '/home/u', '/plugin', stored)
   expect(lines).toEqual([])
   expect(passed).toEqual(stored)
-  expect(calls.map((c) => c.argv.join(' ')).sort()).toEqual(['codex --version', 'pi --version'])
+  expect(calls.map((c) => c.argv.join(' ')).sort()).toEqual(['codex --version', 'codex login status', 'pi --version'])
 })
 
 test('changed versions that pass every probe are recorded, silently', async () => {
@@ -102,6 +103,21 @@ test('a CLI that is not installed is not probed', async () => {
   expect(lines).toEqual([])
   expect(passed).toEqual({})
   expect(calls).toHaveLength(2)
+})
+
+test('codex without a login is said every session, with its version', async () => {
+  const { run } = host({ 'codex login status': fail('Not logged in') })
+  const { lines } = await driftLines(run, '/home/u', '/plugin', { codex: 'codex-cli 0.170.0', pi: '1.6.0' })
+  expect(lines).toEqual(['fleet: codex codex-cli 0.170.0 is not signed in, so Codex agents will fail. Run `codex login`.'])
+})
+
+test('a pi of another major version than fleet is built against is a failure', async () => {
+  const { run } = host({ 'pi --version': ok('2.0.0\n') })
+  const { lines, passed } = await driftLines(run, '/home/u', '/plugin', { codex: 'codex-cli 0.170.0', pi: '1.6.0' })
+  expect(lines).toEqual([
+    expect.stringContaining('fleet: pi 2.0.0 changed what fleet relies on. the pi version: fleet is built against pi 1.5.2'),
+  ])
+  expect(passed.pi).toBe('1.6.0')
 })
 
 test('a probe that cannot start is a failure, not a crash', async () => {

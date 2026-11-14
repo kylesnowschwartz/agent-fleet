@@ -7,10 +7,12 @@ type Run = (argv: readonly string[], init?: ProcessRunInit) => Promise<ProcessRu
 
 // The versions whose contact points last passed every probe, per CLI.
 export const STATE_FILE = '.claude/agent-fleet/versions.json'
+// The pi release fleet's types and tests are built against (package.json devDependencies); another major is untested.
+export const PI_TYPED = '1.5.2'
 const PROBE_TIMEOUT = 15_000
 
 // A probe returns undefined when the contact point answers as fleet reads it, else what went wrong.
-type Probe = { point: string; check: (run: Run, home: string, root: string) => Promise<string | undefined> }
+type Probe = { point: string; check: (run: Run, home: string, root: string, version: string) => Promise<string | undefined> }
 
 const ran = (run: Run, argv: readonly string[], init?: ProcessRunInit) =>
   run(argv, { timeoutMs: PROBE_TIMEOUT, ...init }).catch((error: unknown) => ({
@@ -110,14 +112,23 @@ export const PI_PROBES: readonly Probe[] = [
   },
 ]
 
-const TOOLS: Record<'codex' | 'pi', readonly Probe[]> = { codex: CODEX_PROBES, pi: PI_PROBES }
+const major = (version: string) => /\d+/.exec(version)?.[0]
+export const PI_RANGE: Probe = {
+  point: 'the pi version',
+  check: async (_run, _home, _root, version) =>
+    major(version) === major(PI_TYPED)
+      ? undefined
+      : `fleet is built against pi ${PI_TYPED}, and another major version may change what it prints`,
+}
+
+const TOOLS: Record<'codex' | 'pi', readonly Probe[]> = { codex: CODEX_PROBES, pi: [PI_RANGE, ...PI_PROBES] }
 
 async function versionOf(run: Run, bin: string): Promise<string | undefined> {
   const r = await ran(run, [bin, '--version'])
   return r.exitCode === 0 ? firstLine(r.stdout) || undefined : undefined
 }
 
-// Lines to show: the probes of each CLI whose version changed since its last clean check. A CLI that passes has its version recorded; one that fails is probed again next session.
+// Lines to show: Codex's login each session, and the probes of each CLI whose version changed since its last clean check. A CLI that passes has its version recorded; one that fails is probed again next session.
 export async function driftLines(
   run: Run,
   home: string,
@@ -130,10 +141,15 @@ export async function driftLines(
     (Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map(async (bin) => {
       const version = await versionOf(run, bin)
       if (version === undefined) return
+      // Every session: a login only shows as missing, since an expired one is found only by a model call.
+      if (bin === 'codex') {
+        const login = await ran(run, ['codex', 'login', 'status'], { cwd: home })
+        if (login.exitCode !== 0) lines.push(`fleet: codex ${version} is not signed in, so Codex agents will fail. Run \`codex login\`.`)
+      }
       if (stored[bin] === version) return
       const failed: string[] = []
       for (const probe of TOOLS[bin]) {
-        const why = await probe.check(run, home, root)
+        const why = await probe.check(run, home, root, version)
         if (why !== undefined) failed.push(`${probe.point}: ${why}`)
       }
       if (failed.length === 0) passed[bin] = version
