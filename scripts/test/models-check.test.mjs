@@ -117,3 +117,10 @@ test('the script runs when its path goes through a symlink', () => {
   const out = execFileSync(process.execPath, [join(dir, 'linked/models-check.mjs'), '--file', file], { encoding: 'utf8', env: { PATH: dir } })
   assert.equal(JSON.parse(out).skipped.length, 2)
 })
+
+test('the --help flag prints the usage and exits 0', () => {
+  const r = spawnSync(process.execPath, [SCRIPT, '--help'], { encoding: 'utf8' })
+  assert.equal(r.status, 0)
+  assert.ok(r.stdout.startsWith('usage: node scripts/models-check.mjs'))
+})
+
