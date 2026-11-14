@@ -115,9 +115,12 @@ pnpm test        # claude plugin test . ; give it a throwaway HOME
 pnpm test:relay  # the relay against a fake ACP agent, and each harness's agent file
 pnpm test:mcp    # the step server
 pnpm test:scripts  # the model file check against recorded list output
+pnpm types:check   # the typings match the installed claude
 ```
 
-The typings in `.claude-plugin/types/` are ignored by Git; Claude Code's `plugin-authoring` skill writes them for the running build. `claude plugin validate --strict .` does not pass on this checkout: it reports type errors for the dependencies when `node_modules` is absent, and a digest error when it is present.
+To run the plugin from this folder, start `claude --plugin-dir .` here. For that session it takes the place of the installed copy, and Claude Code reloads the hooks module when a file changes, so a change needs no version bump and no reinstall. A release is needed only to update the copy that other sessions install.
+
+The typings in `.claude-plugin/types/` are ignored by Git; Claude Code writes them for the running build when it loads the plugin with `--plugin-dir`. `claude plugin validate --strict .` does not pass on this checkout: it reports type errors for the dependencies when `node_modules` is absent, and a digest error when it is present.
 
 How the parts fit:
 
