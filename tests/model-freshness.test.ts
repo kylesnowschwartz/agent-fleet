@@ -67,6 +67,25 @@ async function flush() {
   for (let i = 0; i < 200; i += 1) await Promise.resolve()
 }
 
+// The shape of a real pi --list-models table, with no anthropic credential in the environment.
+const PI_TABLE = `provider      model                                    context  max-out  thinking  images
+bedrock-open  deepseek.v3.2                            164K     8K       no        no
+bedrock-open  us.moonshotai.kimi-k3.1                  256K     16K      yes       yes
+google        gemini-3.8-flash                         1M       64K      yes       yes
+`
+
+test('an id whose provider pi does not list is unreachable here, not retired', () => {
+  const listed = pi.catalogue.ids(PI_TABLE)
+  const file = [
+    'anthropic/claude-opus-5-5',
+    'bedrock-open/deepseek.v3.2',
+    'bedrock-open/us.moonshotai.kimi-k3.1',
+    'google/gemini-3.8-flash',
+    'google/gemini-2.5-flash',
+  ]
+  expect(retiredIds(pi, file, listed)).toEqual(['google/gemini-2.5-flash'])
+})
+
 test('session start logs a model file name whose id the live list lacks, and records the time', async ($, on) => {
   const { logged, writes, settled } = session(on, { exitCode: 0, stdout: LIST })
   await $.session.start({ cwd: '/', surface: null, isInteractive: false })
