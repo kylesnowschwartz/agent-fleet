@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
-const typings = readFileSync(new URL('../.claude-plugin/types/claude-code.d.ts', import.meta.url), 'utf8')
+const typings = readFileSync(new URL('../.claude-plugin/types/claude-code/index.d.ts', import.meta.url), 'utf8')
 const written = /^\/\/ Written by Claude Code (\S+?)\.?$/m.exec(typings)?.[1]
 const installed = /^\S+/.exec(execFileSync('claude', ['--version'], { encoding: 'utf8' }))?.[0]
 if (written === installed) process.exit(0)
