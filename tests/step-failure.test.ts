@@ -1,5 +1,5 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
-import { agentStore, NODE, run, runTurn, STEP } from './helpers'
+import { agentStore, NODE, pinRead, run, runTurn, STEP } from './helpers'
 
 type On = Parameters<TestBody>[1]
 
@@ -50,6 +50,7 @@ async function nestedChild(
   on('session.messages', (_, e) => (refused === 'transcript' && e.agentId === 'n1' ? { deny: 'transcript unavailable' } : { value: [] }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('agent.spawn', (_, e) => ({ agentId: 'n1', model: e.model ?? 'codex' }))
+  pinRead(on)
   on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }))
   on('fs.write', () => ({ value: undefined }))
   on('process.run', () => ({ value: NODE }))

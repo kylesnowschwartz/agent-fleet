@@ -37,6 +37,15 @@ async function prune($: Engine, root: string, dir: string): Promise<void> {
   await $.process.run(['node', '-e', remove, ...old], { timeoutMs: 60_000 }).catch(() => undefined)
 }
 
+// The install folder: the adapter's name and the version its package file pins, so a version update edits
+// only that file and its lockfile.
+async function pinnedFolder($: Engine, install: NonNullable<Adapter['relay']['install']>): Promise<string> {
+  const manifest = install.files.find((file) => file.endsWith('/package.json'))
+  const pinned = manifest && JSON.parse(await $.fs.read(`${$.plugin.root}/${manifest}`)).dependencies?.[install.package]
+  if (typeof pinned !== 'string') throw new Error(`${manifest} does not pin ${install.package}`)
+  return `${install.folderPrefix}-${pinned}`
+}
+
 // Every harness needs Node, for the step server that reports its tool calls, and the relay too; an ACP
 // adapter that installs needs its pinned copy, installed once, or with latest the newest, once per session.
 // A string says why the run cannot start.
@@ -51,9 +60,17 @@ export async function relayReady(w: Installs, $: Engine, adapter: Adapter, lates
   const install = adapter.relay.install
   if (!install) return {}
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
-  if (!home) return `${adapter.name} needs a home folder to install ${install.dir} into.`
+  if (!home) return `${adapter.name} needs a home folder to install ${install.folderPrefix} into.`
   const root = `${home}/.claude/agent-fleet/acp`
-  const dir = `${root}/${latest ? 'latest' : install.dir}`
+  let folder = 'latest'
+  if (!latest) {
+    try {
+      folder = await pinnedFolder($, install)
+    } catch (error) {
+      return `${adapter.name} cannot read its pinned version: ${String((error as { message?: unknown })?.message ?? error)}`
+    }
+  }
+  const dir = `${root}/${folder}`
   const entry = `${dir}/${install.entry}`
   let installing = w.installs.get(dir)
   if (!installing) {
@@ -78,7 +95,7 @@ export async function relayReady(w: Installs, $: Engine, adapter: Adapter, lates
       // Offline, latest keeps the newest it installed before rather than refusing.
       if (done.exitCode !== 0 && latest && (await isFile($, entry))) return entry
       if (done.exitCode !== 0) throw new Error(done.stderr.trim().split('\n').slice(-3).join(' ') || `npm ci exited with ${done.exitCode}`)
-      if (!latest) void prune($, root, install.dir)
+      if (!latest) void prune($, root, folder)
       return entry
     })()
     w.installs.set(dir, installing)
@@ -87,7 +104,7 @@ export async function relayReady(w: Installs, $: Engine, adapter: Adapter, lates
     (installed) => ({ installed }),
     (error: unknown) => {
       w.installs.delete(dir)
-      return `${adapter.name} could not install ${install.dir} (npm ci): ${String((error as { message?: unknown })?.message ?? error)}`
+      return `${adapter.name} could not install ${folder} (npm ci): ${String((error as { message?: unknown })?.message ?? error)}`
     },
   )
 }

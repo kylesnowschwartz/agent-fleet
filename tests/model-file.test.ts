@@ -5,7 +5,7 @@ import { codex } from '../hooks/adapters/codex'
 import { pi } from '../hooks/adapters/pi'
 import { MODEL_FILE, type NamedModels, parseModelFile } from '../hooks/model-file'
 import { descriptionOf, helpOf, modelOf } from '../hooks/prompt'
-import { arrange, lines, run, type Spawn, split } from './helpers'
+import { arrange, lines, onRead, run, type Spawn, split } from './helpers'
 
 type On = Parameters<TestBody>[1]
 
@@ -96,7 +96,7 @@ test('the description and help list the names, with what each is for or its mode
 
 // The model file as session start reads it, from the test HOME.
 async function withFile($: Parameters<TestBody>[0], on: On, file: unknown, logged: string[] = []) {
-  on('fs.read', (_, e, next) => (e.path === `/home/u/${MODEL_FILE}` ? { value: JSON.stringify(file) } : next(e)))
+  onRead(on, (path) => (path === `/home/u/${MODEL_FILE}` ? { value: JSON.stringify(file) } : undefined))
   on('ui.log', (_, e) => {
     logged.push(e.text)
     return { value: undefined }
@@ -158,7 +158,7 @@ test('a missing model file changes nothing and logs nothing', async ($, on) => {
   const logged: string[] = []
   arrange(on, spawns, split(lines))
   listed(on)
-  on('fs.read', () => {
+  onRead(on, () => {
     throw new Error('ENOENT')
   })
   on('ui.log', (_, e) => {

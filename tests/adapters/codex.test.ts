@@ -1,7 +1,7 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 
 import { codexMode } from '../../hooks/adapters/codex'
-import { agentStore, ROOT, runTurn, STEP, taskOf } from '../helpers'
+import { agentStore, PIN_FILE, PIN_PATH, ROOT, runTurn, STEP, taskOf } from '../helpers'
 
 type TestOn = Parameters<TestBody>[1]
 type Spawn = { argv: string[]; input: string | undefined; env?: Record<string, string> }
@@ -153,7 +153,7 @@ function arrange(
           }))
         : [{ name: 'config.toml', kind: 'file' as const, size: 1, mtimeMs: 0, isLink: false }],
   }))
-  on('fs.read', (_, e) => ({ value: `contents of ${e.path}` }))
+  on('fs.read', (_, e) => ({ value: e.path.endsWith(PIN_PATH) ? PIN_FILE : `contents of ${e.path}` }))
   on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
     if (o.answer === 'reject') throw new Error('dismissed')
     const question = e.questions[0]?.question ?? ''

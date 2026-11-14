@@ -16,6 +16,8 @@ import {
   lines,
   NODE,
   node,
+  PIN_FILE,
+  pinRead,
   ROOT,
   run,
   runTurn,
@@ -36,6 +38,7 @@ const context = (used: number) => ({ sessionId: SID, update: { used, size: 47500
 
 // codex-acp installed, no project .codex, a current Node, and an MCP listing with no servers, for a read-only run's guard.
 function codexReady(on: On) {
+  pinRead(on)
   on('fs.stat', (_, e) => {
     if (e.path === ENTRY) return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
     if (e.path.endsWith('/.codex')) throw new Error('ENOENT')
@@ -389,6 +392,7 @@ test('an aborted follow-up leaves no report for a step with no turn to repeat', 
     env: { get: async (name: string) => (name === 'HOME' ? ENV.HOME : undefined) },
     fs: {
       write: async () => undefined,
+      read: async () => PIN_FILE,
       stat: async (path: string) => {
         if (path === ENTRY) return { kind: 'file', size: 1, mtimeMs: 0, isLink: false }
         throw new Error('ENOENT')

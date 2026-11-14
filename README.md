@@ -160,7 +160,7 @@ Steps:
 
 3. **Register it.** Add it to `HARNESSES` in `hooks/harnesses.ts`.
 4. **Declare its agent file.** Create `agents/<name>.md` with `name: <name>` and a `description` in its front matter, as `agents/codex.md` does. `pnpm test:relay` fails for a registered harness without one.
-5. **Test it.** Create `tests/adapters/<name>.test.ts`, modelled on `tests/adapters/codex.test.ts` (an npm install, the relay's output lines and the read-only guard), `tests/adapters/no-install.test.ts` (a binary that speaks ACP) or `tests/adapters/pi.test.ts` (its own format). If the install folder names a version, add a check like `relay/test/codex-acp-pin.test.mjs`.
+5. **Test it.** Create `tests/adapters/<name>.test.ts`, modelled on `tests/adapters/codex.test.ts` (an npm install, the relay's output lines and the read-only guard), `tests/adapters/no-install.test.ts` (a binary that speaks ACP) or `tests/adapters/pi.test.ts` (its own format). If the install folder names a version, derive it from the pinned package file as `hooks/install.ts` does, and add a check like `relay/test/codex-acp-pin.test.mjs` that the lockfile matches that file.
 6. **Prove it.** Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:relay`. For an ACP agent, run the live relay checks against the real agent: `RELAY_STEER=steering relay/checks/check.sh <workdir> <model> <bad-model> -- <agent command>` (`RELAY_STEER=prompt` for an agent without the steering extension). For its own format, run its real command once and feed the lines through `events()`.
 
 Not covered by these steps: the `codexAcp` setting (`.claude-plugin/plugin.json`, read in `hooks/register.ts`) applies only to Codex, and the shared test helpers in `tests/helpers.ts` fake a Codex agent.

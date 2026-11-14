@@ -3,7 +3,23 @@ import { expect, mock, type TestBody, test } from 'claude-code/testing'
 import { codex } from '../hooks/adapters/codex'
 import { DELEGATE_SKILL, descriptionOf, helpOf, nearestModels, promptOf } from '../hooks/prompt'
 import { unwrapped } from '../hooks/register'
-import { agentStore, arrange, ENTRY, ENV, expectCodexSpawn, lines, NODE, ROOT, run, type Spawn, STEP, STUB, split, taskOf } from './helpers'
+import {
+  agentStore,
+  arrange,
+  ENTRY,
+  ENV,
+  expectCodexSpawn,
+  lines,
+  NODE,
+  pinRead,
+  ROOT,
+  run,
+  type Spawn,
+  STEP,
+  STUB,
+  split,
+  taskOf,
+} from './helpers'
 
 type TestOn = Parameters<TestBody>[1]
 
@@ -26,6 +42,7 @@ function arrangeReadOnly(on: TestOn, spawns: Spawn[]) {
     return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: e.path } }
   })
   on('fs.list', () => ({ value: [] }))
+  pinRead(on)
   agentStore(on, { a1: { harness: 'codex' } })
   on('process.spawn', async function* (_, e) {
     spawns.push({ argv: [...e.argv], input: e.input, env: e.env })

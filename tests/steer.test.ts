@@ -10,6 +10,7 @@ import {
   hold,
   lines,
   node,
+  pinRead,
   run,
   runTurn,
   SID,
@@ -42,6 +43,7 @@ function codexWorld(on: TestOn, env: Record<string, string>, written: (write: Wr
     if (e.path.endsWith('/.codex')) throw new Error('ENOENT')
     return next(e)
   })
+  pinRead(on)
   agentStore(on, { a1: { harness: 'codex' } })
 }
 

@@ -24,6 +24,16 @@ const AGENT = { id: 'a1', description: 'x', type: 'fleet:codex', status: 'runnin
 // The pinned codex-acp, which bottom() reports as installed.
 export const INSTALL = '/home/u/.claude/agent-fleet/acp/codex-acp-2.6.0'
 export const ENTRY = `${INSTALL}/node_modules/@agentclientprotocol/codex-acp/dist/index.js`
+// The package file that pins codex-acp's version, which names its install folder.
+export const PIN_PATH = '/relay/codex-acp/package.json'
+export const PIN_FILE = JSON.stringify({ dependencies: { '@agentclientprotocol/codex-acp': INSTALL.split('-').at(-1) } })
+type Read = (path: string) => { value: string } | undefined
+const otherReads = new WeakMap<object, Read>()
+// A test's own file reads, beside the pin file that pinRead answers.
+export const onRead = (on: TestOn, read: Read) => void otherReads.set(on, read)
+// Answers the pin file; every other path goes to onRead's reader, else to the next hook.
+export const pinRead = (on: TestOn) =>
+  on('fs.read', (_, e, next) => (e.path.endsWith(PIN_PATH) ? { value: PIN_FILE } : (otherReads.get(on)?.(e.path) ?? next(e))))
 export const SID = 'codex-s1'
 // The relay's lines for a codex session's text, as relay/relay.mjs writes them.
 export const say = (messageId: string, text: string) => ({
@@ -94,6 +104,7 @@ export function bottom(on: TestOn, writes?: Write[] | 'reject', env: Record<stri
     if (e.path.endsWith('/.codex')) throw new Error('ENOENT')
     return next(e)
   })
+  pinRead(on)
   // The record a1's spawn left: an agent with none would run read-only, its mode unknown.
   return agentStore(on, { a1: { harness: 'codex' } })
 }
