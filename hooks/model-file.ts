@@ -87,8 +87,9 @@ export function registerAgent($: Pick<EngineInterface, 'agent'>, world: World, a
   })
 }
 
-// Read at session start and at each agent start. A changed file logs its skipped parts and renews each
-// registered description, which the model sees from its next turn; an unchanged one costs one read.
+// Read at session start and at each agent start, so a new or changed name works at the next agent start.
+// A changed file logs its skipped parts and re-registers each agent type, which the engine documents as
+// replacing it; the description the model sees still lists the names from session start.
 export async function reloadModelFile($: Pick<EngineInterface, 'env' | 'fs' | 'ui' | 'agent' | 'store'>, world: World): Promise<void> {
   const file = await readModelFile($, world.adapters)
   if (file.text === world.modelText) return

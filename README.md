@@ -85,7 +85,7 @@ In `/config`, or `pluginConfigs` in `settings.json`:
 }
 ```
 
-A `model:` line's value is a name from the file first, then a tier word, then a model id. A combination's `thinking` applies unless the prompt has its own `thinking:` line. A first message with no model line runs the file's default, then the default tier, then the harness's own default. fleet reads the file at session start and again at each agent start, so an edit applies to the next agent without a restart; the agent type description shows the new names from the next turn. An invalid part (bad JSON, an unknown harness, a bad name, a missing `model`, a `thinking` level the harness does not take, a `default` that names no entry) is skipped, the rest is kept, and fleet logs one line per skipped part when it reads a changed file.
+A `model:` line's value is a name from the file first, then a tier word, then a model id. A combination's `thinking` applies unless the prompt has its own `thinking:` line. A first message with no model line runs the file's default, then the default tier, then the harness's own default. fleet reads the file at session start and again at each agent start, so a new or changed name works at the next agent start without a restart. The list of names in the agent type's description is from session start; a restart refreshes it. An invalid part (bad JSON, an unknown harness, a bad name, a missing `model`, a `thinking` level the harness does not take, a `default` that names no entry) is skipped, the rest is kept, and fleet logs one line per skipped part when it reads a changed file.
 
 ### Model file check
 
