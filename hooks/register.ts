@@ -6,7 +6,8 @@ import { waitChild, woken } from './children'
 import { respond, textChunks } from './handback'
 import { HARNESSES } from './harnesses'
 import { type NamedModels, registerAgent, reloadModelFile } from './model-file'
-import { cachedModels, refreshModels } from './models'
+import { refreshAndCheckModels } from './model-freshness'
+import { cachedModels } from './models'
 import { defaultModel, modelOf, promptOf } from './prompt'
 import { createRecord, recordOf, updateRecord } from './record'
 import { sendMessage, steer, typed } from './steer'
@@ -188,7 +189,7 @@ export const register: Register = (on, options) => {
     for (const adapter of world.adapters.values()) {
       if (!(await onPath($, adapter.bin))) continue
       const models = await cachedModels($, adapter)
-      void refreshModels($, adapter).catch(() => undefined)
+      void refreshAndCheckModels($, world, adapter)
       world.registered.add(adapter.name)
       await registerAgent($, world, adapter, models)
     }
