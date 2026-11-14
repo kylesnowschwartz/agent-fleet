@@ -129,6 +129,14 @@ How the parts fit:
 - Codex's tool calls reach Claude Code as calls to the MCP tool `step` (`mcp/step.mts`), which runs nothing: fleet answers each with what Codex reported.
 - `relay/checks/` holds live checks to run by hand against a real ACP agent.
 
+## Release
+
+The plugin version sits in `.claude-plugin/plugin.json` and in the `fleet` entry of `.claude-plugin/marketplace.json`.
+
+1. `pnpm bump-version patch` (or `minor`, `major`, or an exact version such as `0.8.0`) sets it in both files.
+2. `pnpm check-version` exits nonzero when the files carry different versions.
+3. Commit as `chore: release <version>`.
+
 ## Adding an adapter
 
 A harness is added one of two ways:
