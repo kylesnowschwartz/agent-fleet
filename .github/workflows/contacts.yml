@@ -1,0 +1,38 @@
+# Daily check of fleet against the newest Claude Code, Codex CLI and pi: their flags, output formats and
+# the hook API. No secrets: every probe runs without a login and makes no model call.
+name: contacts
+
+on:
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contacts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install the newest CLIs
+        run: npm install -g --no-audit --no-fund @anthropic-ai/claude-code@latest @openai/codex@latest @earendil-works/pi-coding-agent@latest
+      - name: Versions
+        run: |
+          claude --version
+          codex --version
+          pi --version
+      - run: npx --yes pnpm@12.15.0 install --frozen-lockfile
+      # Outside pnpm, so the global pi runs rather than the type-only copy in node_modules/.bin.
+      - name: Contact points
+        run: node scripts/contacts-check.mjs
+      - name: Plugin tests
+        run: npx --yes pnpm@12.15.0 run test
+      - run: npx --yes pnpm@12.15.0 run test:relay
+      - run: npx --yes pnpm@12.15.0 run test:mcp
+      - run: npx --yes pnpm@12.15.0 run test:scripts
+      - run: npx --yes pnpm@12.15.0 run lint
