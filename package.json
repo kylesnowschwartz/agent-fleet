@@ -3,6 +3,7 @@
   "packageManager": "pnpm@12.15.0",
   "scripts": {
     "typecheck": "tsc -b . pi-extension relay mcp",
+    "types:check": "node scripts/types-check.mjs",
     "test": "claude plugin test . < /dev/null",
     "build:relay": "esbuild relay/src/relay.mts --bundle --platform=node --format=esm --target=node22 --legal-comments=inline --outfile=relay/relay.mjs --banner:js='// Built from relay/src/relay.mts by pnpm build:relay; do not edit.'",
     "lint": "biome ci .",
