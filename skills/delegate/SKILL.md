@@ -60,7 +60,8 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - `SendMessage` to the agent reaches the worker at its next step.
 - A message starting `interrupt:` stops the current step first.
 - After the worker finishes, a follow-up `SendMessage` continues the same worker with its context.
-- Text typed into the agent's own view may not reach the worker; use `SendMessage`.
+- Text typed into the agent's own view reaches the worker at its next step, which can be over a minute away, and cannot interrupt a step; use `SendMessage` to steer.
+- An agent does not finish while its own view is open. After typing into an agent's view, switch back to the main view. When driving another session through tmux, the view opens from the main prompt with Down, Down, Enter.
 
 ## Check the hand-back
 
