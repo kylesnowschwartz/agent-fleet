@@ -35,7 +35,8 @@ const PLACEHOLDER = { ANTHROPIC_API_KEY: 'placeholder' }
 
 function run(argv, { env = {}, input } = {}) {
   const r = spawnSync(argv[0], argv.slice(1), { cwd: home, env: { ...bare, ...env }, input, encoding: 'utf8', timeout: 30_000 })
-  const stderr = r.error ? String(r.error.message) : (r.stderr ?? '')
+  // A CLI that exits before it reads its input sets r.error (EPIPE) beside a real exit code and stderr.
+  const stderr = r.status === null && r.error ? String(r.error.message) : (r.stderr ?? '')
   return { code: r.status ?? -1, stdout: r.stdout ?? '', stderr }
 }
 const lastLine = (text) => text.trim().split('\n').at(-1) ?? ''
