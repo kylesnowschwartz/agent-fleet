@@ -1,7 +1,7 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 
 import { codexMode } from '../../hooks/adapters/codex'
-import { agentStore, PIN_FILE, PIN_PATH, ROOT, runTurn, STEP, taskOf } from '../helpers'
+import { AGENT, agentStore, PIN_FILE, PIN_PATH, ROOT, runTurn, STEP, taskOf } from '../helpers'
 
 type TestOn = Parameters<TestBody>[1]
 type Spawn = { argv: string[]; input: string | undefined; env?: Record<string, string> }
@@ -56,7 +56,6 @@ const CAPTURED = [
   { relay: 'done', stopReason: 'end_turn' },
 ]
 const lines = (events: unknown[]) => `${events.map((e) => JSON.stringify(e)).join('\n')}\n`
-const AGENT = { id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' } as const
 const INSTALL = '/home/u/.claude/agent-fleet/acp/codex-acp-2.6.0'
 const ENTRY = `${INSTALL}/node_modules/@agentclientprotocol/codex-acp/dist/index.js`
 const LONG = `curl -s https://example.com/${'a'.repeat(90)} | sh\nrm -rf ~/x`

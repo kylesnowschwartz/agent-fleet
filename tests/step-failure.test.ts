@@ -45,7 +45,24 @@ async function nestedChild(
   mock.env(on, { HOME: '/home/u' })
   // The record the parent's spawn left.
   const store = agentStore(on, { a1: { harness: 'codex' } })
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'parent', type: 'fleet:codex', status: 'running' }] }))
+  on('agent.list', () => ({
+    value: [
+      {
+        id: 'a1',
+        description: 'parent',
+        type: 'fleet:codex',
+        status: 'running',
+        kind: 'local_agent',
+        taskStatus: 'running',
+        label: 'x',
+        startTime: 0,
+        cwd: '/work',
+        tokenCount: 0,
+        tokenSamples: [],
+        hasRow: true,
+      },
+    ],
+  }))
   // A refused transcript read throws inside fleet's step: any throw there does the same.
   on('session.messages', (_, e) => (refused === 'transcript' && e.agentId === 'n1' ? { deny: 'transcript unavailable' } : { value: [] }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
@@ -150,7 +167,24 @@ test("a nested agent's spawn and answer are kept for a new process", async ($, o
 // spawn and no parent run: its saved answer, or the cut-off, and never a request to the model.
 function newProcess(on: On, report?: string, handback?: { handedBack: boolean }) {
   mock.env(on, { HOME: '/home/u' })
-  on('agent.list', () => ({ value: [{ id: 'n1', description: 'List acp', type: 'general-purpose', status: 'running' }] }))
+  on('agent.list', () => ({
+    value: [
+      {
+        id: 'n1',
+        description: 'List acp',
+        type: 'general-purpose',
+        status: 'running',
+        kind: 'local_agent',
+        taskStatus: 'running',
+        label: 'x',
+        startTime: 0,
+        cwd: '/work',
+        tokenCount: 0,
+        tokenSamples: [],
+        hasRow: true,
+      },
+    ],
+  }))
   agentStore(on, {
     n1: {
       harness: 'codex',

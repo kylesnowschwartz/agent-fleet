@@ -54,7 +54,24 @@ function codexReady(on: On) {
 // arrange, for a run that may be read-only.
 function arrangeReadOnly(on: On, spawns: Spawn[], pieces: { stream: 'stdout' | 'stderr'; text: string }[]) {
   mock.env(on, ENV)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
+  on('agent.list', () => ({
+    value: [
+      {
+        id: 'a1',
+        description: 'x',
+        type: 'fleet:codex',
+        status: 'running',
+        kind: 'local_agent',
+        taskStatus: 'running',
+        label: 'x',
+        startTime: 0,
+        cwd: '/work',
+        tokenCount: 0,
+        tokenSamples: [],
+        hasRow: true,
+      },
+    ],
+  }))
   on('fs.write', () => ({ value: undefined }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e, next) => next(e))
@@ -342,7 +359,24 @@ test('a spawn keeps its harness in the store, and parallel spawns keep each othe
 test("a step from an agent the old process spawned is still fleet's, not passed to Claude", async ($, on) => {
   mock.env(on, ENV)
   node(on)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'general-purpose', status: 'running' }] }))
+  on('agent.list', () => ({
+    value: [
+      {
+        id: 'a1',
+        description: 'x',
+        type: 'general-purpose',
+        status: 'running',
+        kind: 'local_agent',
+        taskStatus: 'running',
+        label: 'x',
+        startTime: 0,
+        cwd: '/work',
+        tokenCount: 0,
+        tokenSamples: [],
+        hasRow: true,
+      },
+    ],
+  }))
   agentStore(on, { a1: { harness: 'codex', handback: true } })
   on('session.messages', () => ({ value: [] }))
   let passed = false
@@ -594,7 +628,24 @@ test('an agent that is not a fleet agent is looked up once, not on every step', 
   let lists = 0
   on('agent.list', () => {
     lists += 1
-    return { value: [{ id: 'x1', description: 'x', type: 'Explore', status: 'running' }] }
+    return {
+      value: [
+        {
+          id: 'x1',
+          description: 'x',
+          type: 'Explore',
+          status: 'running',
+          kind: 'local_agent',
+          taskStatus: 'running',
+          label: 'x',
+          startTime: 0,
+          cwd: '/work',
+          tokenCount: 0,
+          tokenSamples: [],
+          hasRow: true,
+        },
+      ],
+    }
   })
   // biome-ignore lint/correctness/useYield: a streaming hook must be an async generator, even one that answers at once
   on('turn.step', async function* () {
@@ -745,7 +796,24 @@ test('an agent fleet has no record of runs read-only, and its made-up record is 
   mock.env(on, ENV)
   codexReady(on)
   const store = agentStore(on)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
+  on('agent.list', () => ({
+    value: [
+      {
+        id: 'a1',
+        description: 'x',
+        type: 'fleet:codex',
+        status: 'running',
+        kind: 'local_agent',
+        taskStatus: 'running',
+        label: 'x',
+        startTime: 0,
+        cwd: '/work',
+        tokenCount: 0,
+        tokenSamples: [],
+        hasRow: true,
+      },
+    ],
+  }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('session.messages', () => ({ value: [] }))
   on('fs.write', () => ({ value: undefined }))
@@ -767,7 +835,24 @@ test("a background spawn's first step that runs before the spawn hook returns ta
   mock.env(on, ENV)
   codexReady(on)
   const store = agentStore(on)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
+  on('agent.list', () => ({
+    value: [
+      {
+        id: 'a1',
+        description: 'x',
+        type: 'fleet:codex',
+        status: 'running',
+        kind: 'local_agent',
+        taskStatus: 'running',
+        label: 'x',
+        startTime: 0,
+        cwd: '/work',
+        tokenCount: 0,
+        tokenSamples: [],
+        hasRow: true,
+      },
+    ],
+  }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('session.messages', () => ({ value: [] }))
   on('fs.write', () => ({ value: undefined }))
@@ -796,7 +881,24 @@ test('a refusal for an agent fleet has no record of says why it runs read-only, 
   agentStore(on)
   // A project .codex folder makes codex refuse a read-only run.
   on('fs.stat', () => ({ value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: '/work/.codex' } }))
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
+  on('agent.list', () => ({
+    value: [
+      {
+        id: 'a1',
+        description: 'x',
+        type: 'fleet:codex',
+        status: 'running',
+        kind: 'local_agent',
+        taskStatus: 'running',
+        label: 'x',
+        startTime: 0,
+        cwd: '/work',
+        tokenCount: 0,
+        tokenSamples: [],
+        hasRow: true,
+      },
+    ],
+  }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('session.messages', () => ({ value: [] }))
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })

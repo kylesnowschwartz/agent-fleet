@@ -28,7 +28,24 @@ type TestOn = Parameters<TestBody>[1]
 // bottom() without its fs.write and fs.stat hooks: codex-acp installed under any home, each write seen.
 function codexWorld(on: TestOn, env: Record<string, string>, written: (write: Write) => void) {
   mock.env(on, env)
-  on('agent.list', () => ({ value: [{ id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' }] }))
+  on('agent.list', () => ({
+    value: [
+      {
+        id: 'a1',
+        description: 'x',
+        type: 'fleet:codex',
+        status: 'running',
+        kind: 'local_agent',
+        taskStatus: 'running',
+        label: 'x',
+        startTime: 0,
+        cwd: '/work',
+        tokenCount: 0,
+        tokenSamples: [],
+        hasRow: true,
+      },
+    ],
+  }))
   on('fs.write', (_, e) => {
     written({ path: e.path, text: e.text })
     return { value: undefined }

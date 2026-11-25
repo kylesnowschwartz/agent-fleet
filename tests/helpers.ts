@@ -1,4 +1,4 @@
-import type { SessionMessage, TurnStepChunk } from 'claude-code'
+import type { AgentInfo, SessionMessage, TurnStepChunk } from 'claude-code'
 import { expect, mock, type TestBody } from 'claude-code/testing'
 import type { AgentRecord } from '../hooks/record'
 import { WORKER_NOTE_BREAK } from '../hooks/turn'
@@ -20,7 +20,20 @@ export const STUB = {
 export const taskOf = (input: string | undefined) => input?.split(WORKER_NOTE_BREAK).at(-1)
 export type Spawn = { argv: string[]; input: string | undefined; env?: Record<string, string> }
 export type Write = { path: string; text: string }
-const AGENT = { id: 'a1', description: 'x', type: 'fleet:codex', status: 'running' } as const
+export const AGENT: AgentInfo = {
+  id: 'a1',
+  description: 'x',
+  type: 'fleet:codex',
+  status: 'running',
+  kind: 'local_agent',
+  taskStatus: 'running',
+  label: 'x',
+  startTime: 0,
+  cwd: '/work',
+  tokenCount: 0,
+  tokenSamples: [],
+  hasRow: true,
+}
 // The pinned codex-acp, which bottom() reports as installed.
 export const INSTALL = '/home/u/.claude/agent-fleet/acp/codex-acp-2.6.0'
 export const ENTRY = `${INSTALL}/node_modules/@agentclientprotocol/codex-acp/dist/index.js`
