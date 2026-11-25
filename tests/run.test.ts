@@ -205,7 +205,7 @@ test('a spawn teaches the harness before agent.list catches up', async ($, on) =
   await $.agent.spawn({
     tool_use_id: 'toolu_codex_spawn',
     subagentType: 'fleet:codex',
-    prompt: 'from the spawn',
+    prompt: 'tools: write\nfrom the spawn',
     description: 'd',
     provider: { plugin: 'engine', tier: 'core' },
     parentModel: 'haiku',
@@ -408,7 +408,7 @@ async function drain(stream: AsyncGenerator<TurnStepChunk, TurnStepResult>): Pro
 function fakeWorld(): World {
   const world = testWorld({
     adapters: new Map([['codex', codex]]),
-    records: new Map([['a1', { harness: 'codex', handback: false, mode: 'default' }]]),
+    records: new Map([['a1', { harness: 'codex', handback: false, mode: 'default', choice: { tools: 'write' } }]]),
   })
   return world
 }
@@ -610,7 +610,7 @@ test("a choice line is kept in the agent's record", async ($, on) => {
   store.seed('a1', { harness: 'codex' })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: gpt-6-luna\ngo' })
   await run($)
-  expect(store.record('a1')?.choice).toEqual({ model: 'gpt-6-luna' })
+  expect(store.record('a1')?.choice).toEqual({ tools: 'write', model: 'gpt-6-luna' })
 })
 
 test('a model line never signs for codex: a stream that names no model says so', async ($, on) => {
@@ -659,7 +659,8 @@ test('an agent that is not a fleet agent is looked up once, not on every step', 
 test('plan mode runs codex read-only', async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrangeReadOnly(on, spawns, split(lines))
-  store.seed('a1', { harness: 'codex', mode: 'plan' })
+  // Plan mode needs no tools line: it forces read-only.
+  store.seed('a1', { harness: 'codex', mode: 'plan', choice: undefined })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'look around' })
   await run($)
   expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'read-only', RELAY_POLICY: 'deny' })
@@ -735,7 +736,7 @@ test('a child-call id fleet never issued is an ordinary fleet spawn, whose step 
     background: true,
     fork: false,
   })
-  await $.turn.start({ turnId: 't1', agentId: 'n1', text: 'List acp' })
+  await $.turn.start({ turnId: 't1', agentId: 'n1', text: 'tools: write\nList acp' })
   await run($, { ...STEP, agentId: 'n1' })
   expect(spawns).toHaveLength(1)
 })

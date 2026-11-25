@@ -13,7 +13,7 @@ export const STUB = {
   name: 'stub',
   bin: 'stub',
   about: 'stub CLI agent.',
-  tools: ['read', 'write'],
+  tools: { read: 'stub reads only.', write: 'stub edits files.' },
   thinking: ['low', 'high'],
 } as const
 // The person's task in a relay input, without the worker note a new session's first prompt opens with.
@@ -222,10 +222,14 @@ export function testWorld(given: Partial<World> = {}): World {
 }
 
 // Agent records as the store holds them, for a test that starts where another process left off. Writes
-// to the store are kept in `written`, by key.
+// to the store are kept in `written`, by key. A record holds a writable tools choice unless the test gives
+// its own, so a first message needs no tools line.
 export function agentStore(on: TestOn, records: Record<string, Partial<AgentRecord> & { harness: string }> = {}) {
   const held = new Map<string, unknown>(
-    Object.entries(records).map(([id, record]) => [`agent:${id}`, { handback: false, mode: 'default', ...record }]),
+    Object.entries(records).map(([id, record]) => [
+      `agent:${id}`,
+      { handback: false, mode: 'default', choice: { tools: 'write' }, ...record },
+    ]),
   )
   // Only fleet's agent keys: a model list or anything else goes on to the test's own hooks, or none.
   const ours = (key: string) => key.startsWith('agent')

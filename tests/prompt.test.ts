@@ -1,7 +1,8 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 
 import { codex } from '../hooks/adapters/codex'
-import { DELEGATE_SKILL, descriptionOf, helpOf, nearestModels, promptOf } from '../hooks/prompt'
+import { pi } from '../hooks/adapters/pi'
+import { DELEGATE_SKILL, descriptionOf, helpOf, nearestModels, promptOf, toolsMissing } from '../hooks/prompt'
 import { unwrapped } from '../hooks/register'
 import {
   agentStore,
@@ -14,6 +15,7 @@ import {
   pinRead,
   ROOT,
   run,
+  SID,
   type Spawn,
   STEP,
   STUB,
@@ -78,15 +80,51 @@ test('codex-model and codex-tools lines are both passed and stripped from the pr
   expect(taskOf(spawns[0]?.input)).toBe('list files')
 })
 
-test('a prompt with no tools line runs codex able to write', async ($, on) => {
+test("a first message with no tools line is refused with codex's tools and what each means, then the help", async ($, on) => {
   const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
+  const store = arrange(on, spawns, split(lines))
+  store.seed('a1', { choice: undefined })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await run($)
+  expect(spawns).toHaveLength(0)
+  expect(result.answer).toBe(`${toolsMissing(codex)}\n\n${HELP}`)
+  expect(result.answer).toContain('needs a tools line, so this message did not run')
+  expect(result.answer).toContain(`  tools: read     ${codex.tools.read}`)
+  expect(result.answer).toContain(`  tools: write    ${codex.tools.write}`)
+})
+
+test("a first message to a pi agent with no tools line is refused with pi's tools", async ($, on) => {
+  const spawns: Spawn[] = []
+  const store = arrange(on, spawns, split(lines))
+  store.seed('a1', { harness: 'pi', choice: undefined })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await run($)
+  expect(spawns).toHaveLength(0)
+  expect(result.answer).toStartWith(toolsMissing(pi))
+  expect(result.answer).toContain(pi.tools.write)
+})
+
+test('a tools line on the first message runs, and its follow-up needs none', async ($, on) => {
+  const spawns: Spawn[] = []
+  const store = arrange(on, spawns, split(lines))
+  store.seed('a1', { choice: undefined })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: write\ngo' })
   await run($)
-  expectCodexSpawn(spawns[0], ROOT)
   expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write' })
-  expect(spawns[0]?.env?.RELAY_MODEL).toBeUndefined()
-  expect(taskOf(spawns[0]?.input)).toBe('go')
+  expect(store.record('a1')?.choice).toEqual({ tools: 'write' })
+  await $.turn.start({ turnId: 't2', agentId: 'a1', text: 'and the docs' })
+  await run($, { ...STEP, turnId: 't2', messageCount: 2 })
+  expect(spawns).toHaveLength(2)
+  expect(taskOf(spawns[1]?.input)).toBe('and the docs')
+})
+
+test('a message to an agent with a session needs no tools line', async ($, on) => {
+  const spawns: Spawn[] = []
+  const store = arrange(on, spawns, split(lines))
+  store.seed('a1', { choice: undefined, session: SID })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go on' })
+  await run($)
+  expect(spawns).toHaveLength(1)
 })
 
 test('a follow-up turn without a tools line keeps the agent tools', async ($, on) => {
@@ -284,7 +322,9 @@ test("a tools line outside the adapter's list is refused; thinking levels come f
 
 test('help is generated from the adapter fields', () => {
   const stubHelp = helpOf(STUB, [])
-  expect(stubHelp).toContain('read: stub runs read-only and cannot edit files')
+  expect(stubHelp).toContain(
+    "tools: read|write   required on an agent's first message, outside plan mode:\n  tools: read     stub reads only.",
+  )
   expect(stubHelp).toContain('low, high')
   expect(stubHelp).toContain('— answered by stub')
   expect(stubHelp).toContain("Model precedence: a model line, then stub's own default.")
@@ -294,11 +334,12 @@ test('help is generated from the adapter fields', () => {
 })
 
 test('help and description say codex steers mid-run and takes interrupt:', () => {
-  expect(HELP).toContain('runs read-only and cannot edit files')
-  expect(HELP).not.toContain('sandbox')
+  expect(HELP).toContain(codex.tools.read)
   expect(descriptionOf(codex, [])).toContain('steers it mid-run')
   expect(descriptionOf(codex, [])).toContain('`interrupt:`')
-  expect(descriptionOf(codex, ['gpt-6-luna'])).toContain('`model: gpt-6-luna` `tools: read` `thinking: high`')
+  expect(descriptionOf(codex, ['gpt-6-luna'])).toContain(
+    '`model: gpt-6-luna` `tools: read|write` `thinking: high`; a first message needs the tools line.',
+  )
 })
 
 test('the description says when to delegate and points to the delegate skill', () => {
@@ -384,7 +425,7 @@ test('a refused model is matched to the offered ones that share its name parts, 
   expect(nearestModels('gpt-6-lunar', ['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'])[0]).toBe('gpt-6-luna')
 })
 
-test('tools: write is the same as no tools line where read is the only restriction', () => {
+test("a tools line takes only the harness's own values", () => {
   expect(promptOf('tools: write\ngo', codex)).toEqual({ prompt: 'go', tools: 'write' })
   expect(promptOf('tools: edit\ngo', codex).error).toContain('read, write')
 })

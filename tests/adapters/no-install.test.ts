@@ -20,7 +20,7 @@ const native = {
   bin: 'native',
   about: 'native CLI agent.',
   catalogue: { argv: ['native', 'models'], ids: (stdout: string) => stdout.split('\n') },
-  tools: ['read', 'write'],
+  tools: { read: 'native reads only.', write: 'native edits files.' },
   thinking: [],
   relay: {},
   start: ({ choice, prompt, session, root, inbox, mode, installed }) => {

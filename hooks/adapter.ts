@@ -21,7 +21,8 @@ export type Adapter = {
     readonly default?: string // the tier a first message with no model line runs
     belongs(id: string, tier: string): boolean
   }
-  readonly tools: readonly string[] // the only values a tools line may take; the first is read-only
+  // The only values a tools line may take, each with what the worker can do under it; the first is read-only.
+  readonly tools: Readonly<Record<string, string>>
   readonly thinking: readonly string[]
   // A folder that voids read-only when found in the working folder or any folder above it, unless
   // it holds only the `harmless` entries: the harness loads code from it before any permission applies.
@@ -69,5 +70,9 @@ export type Adapter = {
 }
 
 export type PromptAdapter = Pick<Adapter, 'name' | 'thinking' | 'tools'>
+
+export const toolModes = (adapter: Pick<Adapter, 'tools'>): string[] => Object.keys(adapter.tools)
+// The read-only mode, which plan mode forces.
+export const readOnlyTools = (adapter: Pick<Adapter, 'tools'>): string => toolModes(adapter)[0] ?? 'read'
 export type TierAdapter = Pick<Adapter, 'name' | 'tiers'>
 export type HelpAdapter = PromptAdapter & Pick<Adapter, 'bin' | 'about' | 'tiers'>

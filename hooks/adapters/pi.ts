@@ -131,7 +131,10 @@ export const pi = {
         .filter((cells): cells is [string, string, ...string[]] => cells.length >= 2)
         .map(([provider, model]) => `${provider}/${model}`),
   },
-  tools: ['read', 'write'], // write: pi's default tools, the same as no tools line
+  tools: {
+    read: 'pi has only read, grep, find and ls: it cannot edit files or run commands.',
+    write: 'pi has its default tools (read, bash, edit, write) and runs them as you, with no sandbox and no questions.',
+  },
   thinking: THINKING,
   // pi's own command, with the inbox extension: nothing to install.
   relay: {},

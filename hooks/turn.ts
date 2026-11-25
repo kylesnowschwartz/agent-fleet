@@ -1,12 +1,12 @@
 import type { EngineInterface, StreamHook, Timer, TurnStepChunk, TurnStepResult } from 'claude-code'
 import type { Choice } from '../types'
 import { endJob, type Job, type Mark, pump } from './acp/steps'
-import type { Adapter, Mode } from './adapter'
+import { type Adapter, type Mode, readOnlyTools } from './adapter'
 import { childRun } from './children'
 import { deliver, HANDBACK_TOOL, handbackAsked, respond, textChunks } from './handback'
 import { relayReady } from './install'
 import { cachedModels } from './models'
-import { defaultModel, helpOf, modelOf, promptOf } from './prompt'
+import { defaultModel, helpOf, modelOf, promptOf, toolsMissing } from './prompt'
 import { type AgentRecord, recordOf, updateRecord } from './record'
 import { cutOff, type RunResult, run } from './run'
 import { openInbox } from './steer'
@@ -235,6 +235,10 @@ async function begin(
     return bad
   }
   const held = record.choice
+  // What the person allows Claude itself, as the spawn carried it: plan mode is read-only here too.
+  const mode = record.mode as Mode
+  if (record.session === undefined && asked.tools === undefined && held?.tools === undefined && mode !== 'plan')
+    return `${toolsMissing(adapter)}\n\n${helpOf(adapter, await cachedModels($, adapter), w.named.get(adapter.name))}`
   // A first message with no model line runs the model file's default, else the default tier, never an
   // older model a config pins; a follow-up keeps its agent's model. None leaves the harness's own default.
   const first = record.session === undefined && held?.model === undefined
@@ -256,14 +260,12 @@ async function begin(
   const changed = merged.model !== held?.model || merged.tools !== held?.tools || merged.thinking !== held?.thinking
   if (changed) await updateRecord(w, $, agentId, { choice: merged })
 
-  // What the person allows Claude itself, as the spawn carried it: plan mode is read-only here too.
-  const mode = record.mode as Mode
   // An agent with no record runs read-only (adapterOf): its refusals say so, not that the person chose it.
   const anyway = record.rebuilt
     ? `fleet has no record of the permission mode this agent was spawned with, so it runs read-only. Start a new agent to run it with your current mode.`
-    : 'To run it anyway, start a new agent without `tools: read`, outside plan mode; or ask a harness that can enforce read-only.'
+    : 'To run it anyway, start a new agent with `tools: write`, outside plan mode; or ask a harness that can enforce read-only.'
   // Plan mode is read-only whatever tools line the prompt carries.
-  const chosen: Choice = mode === 'plan' ? { ...merged, tools: adapter.tools[0] } : merged
+  const chosen: Choice = mode === 'plan' ? { ...merged, tools: readOnlyTools(adapter) } : merged
   const unsafe = chosen.tools === 'read' ? adapter.unsafeReadOnly : undefined
   const ownHome = unsafe?.own ? (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) : undefined
   const own = ownHome ? (await $.fs.stat(`${ownHome}/${unsafe?.folder}`, { resolve: true }).catch(() => undefined))?.realPath : undefined

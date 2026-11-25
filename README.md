@@ -20,7 +20,7 @@ Restart Claude Code afterwards, so it sees `codex` and `pi` on PATH; an agent ty
 
 ## Use
 
-Ask in plain language: "Have codex review src/api". Optional lines at the top of the prompt set options, and carry over to that agent's follow-ups.
+Ask in plain language: "Have codex review src/api". Lines at the top of the prompt set options, and carry over to that agent's follow-ups. An agent's first message must carry a `tools:` line, except in plan mode; without one fleet refuses the run and lists the allowed values. A follow-up needs none.
 
 | Line | Effect |
 | --- | --- |
@@ -28,6 +28,7 @@ Ask in plain language: "Have codex review src/api". Optional lines at the top of
 | `model: <model>` | The Codex model |
 | `model: <tier>` | The newest model of that tier that Codex lists: `luna` (fast), `terra` (balanced), `sol` (workhorse) or `astra` (frontier); a tier with no listed model is refused. With no model line, the first message runs the model file's default, else the newest listed `sol` model, then Codex's own default when none is listed; follow-ups keep the agent's model |
 | `tools: read` | Read-only, whatever the permission mode |
+| `tools: write` | Codex edits in its workspace sandbox and asks before going past it |
 | `thinking: <level>` | Reasoning effort, `minimal` to `persistent`; an unknown level is refused |
 | `fleet-help` | Lists the options instead of running Codex |
 
@@ -40,7 +41,7 @@ The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and ch
 ## Permissions
 
 - **Read-only** (plan mode, or `tools: read`): Codex runs in its read-only sandbox with every MCP server and plugin switched off. It refuses to run in a project that has its own `.codex` folder, since Codex would load that folder's config as trusted.
-- **Otherwise:** Codex works in its workspace sandbox and asks before going past it. Codex also edits outside a Git repository.
+- **`tools: write`:** Codex works in its workspace sandbox and asks before going past it. Codex also edits outside a Git repository.
 - A Codex question shows in Claude Code's dialog with only a one-time allow and a deny, so no approval outlives the run. No answer, or `claude -p`, is a deny. Bypass mode approves every question; don't-ask mode denies every one.
 - Codex's sandbox keeps `.git` read-only, so it asks before each `git add` and `git commit`. In the default mode fleet allows a plain `git add` or `git commit` once without asking you, and shows it as a step. Anything else is asked: `--amend`, any option before the subcommand, shell operators or substitution, and every other git write.
 - **Auto mode:** Codex runs with a permission profile from your Codex config, by default your config's own default profile, so the approver your config names decides what leaves the sandbox. With Codex's auto review that is its reviewer, not you, including for network requests if the profile allows them; a request the reviewer denies is blocked and does not reach you. Anything Codex still hands to fleet shows in the dialog. A read-only run stays read-only. With the setting `off`, auto mode asks you as the default mode does.
@@ -48,7 +49,7 @@ The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and ch
 - When Codex starts its own subagent, fleet approves that `Agent` call without asking you.
 - fleet's code registers `fleet:codex`; `agents/codex.md` declares the same agent so tools that identify a plugin's agents by their files, such as a permission gate on `Agent` calls, can find it.
 - Codex loads your own `~/.codex` config and instructions files.
-- **pi never asks for permission**, in any mode: there are no dialogs for a pi agent. Outside read-only it has pi's default tools (read, bash, edit, write) and runs them as you, with no sandbox; a project's `.pi` resources load only where you have trusted the project in pi.
+- **pi never asks for permission**, in any mode: there are no dialogs for a pi agent. With `tools: write` it has pi's default tools (read, bash, edit, write) and runs them as you, with no sandbox; a project's `.pi` resources load only where you have trusted the project in pi.
 - **pi read-only** (plan mode, or `tools: read`): pi gets only its `read`, `grep`, `find` and `ls` tools, no MCP servers, and none of the project's `.pi` resources. Your own pi extensions still load.
 
 ## Settings
@@ -164,7 +165,7 @@ Steps:
    | `about` | The first sentence of the agent type's description |
    | `catalogue` | The command that lists models, and `ids()` to parse its output |
    | `tiers` | Optional: tier words a `model:` line may give, each with what it is for, and `belongs()` to say whether a model id is in a tier; a tier picks the first matching id in `catalogue` order; `default` names the tier a first message with no model line runs, before the harness's own default |
-   | `tools` | The values a `tools:` line may take; the first is the read-only one |
+   | `tools` | The values a `tools:` line may take, each with one sentence on what the worker can do under it; the first is the read-only one, which plan mode forces |
    | `thinking` | The values a `thinking:` line may take; empty refuses the line |
    | `unsafeReadOnly` | Optional: a project folder whose presence refuses a read-only run |
    | `readOnlyGuard` | Optional: a command run before a read-only run, whose output gives the environment that makes it safe |

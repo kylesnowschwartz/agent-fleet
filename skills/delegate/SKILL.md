@@ -38,13 +38,13 @@ Option lines go at the very top of the prompt, one per line, before the task:
 
 ```
 model: <name, tier or model id>
-tools: read
+tools: read|write
 thinking: <level>
 ```
 
 - `model:` with a tier picks the newest listed model of that tier. With no model line, the agent runs the default tier. The agent type's description lists the tiers.
 - `model:` with a name from the person's model file picks that model and thinking level; the description lists the names, and a file default replaces the default tier.
-- `tools: read` makes the run read-only, for review or investigation. Leave the line out for work that changes files.
+- `tools:` is required on an agent's first message, outside plan mode; fleet refuses a first message without it. `tools: read` makes the run read-only, for review or investigation; `tools: write` is for work that changes files. A follow-up keeps the agent's tools.
 - `thinking:` sets the reasoning effort.
 
 A prompt of only `fleet-help` lists the options without running a worker.
@@ -84,4 +84,4 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - Codex in auto mode: the worker runs with the person's Codex permission profile, and Codex's own reviewer decides what leaves the sandbox.
 - Codex in other modes: a permission request shows as a dialog, except a plain `git add` or `git commit`.
 - Plan mode and `tools: read` are read-only.
-- pi never asks for permission: a pi worker has no dialogs and runs its tools as the person, with no sandbox, outside read-only.
+- pi never asks for permission: a pi worker has no dialogs, and with `tools: write` runs its tools as the person, with no sandbox.

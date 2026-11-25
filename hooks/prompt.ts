@@ -1,4 +1,4 @@
-import type { HelpAdapter, PromptAdapter, TierAdapter } from './adapter'
+import { type HelpAdapter, type PromptAdapter, type TierAdapter, toolModes } from './adapter'
 import type { NamedModels } from './model-file'
 
 // A model never starts with '-': passed as its own argument, it would read as a flag.
@@ -102,7 +102,8 @@ export function promptOf(text: string, adapter: PromptAdapter): PromptSpec {
         return bad(`${label} must be one of ${adapter.thinking.join(', ')}; got ${JSON.stringify(value)}.`)
       asked.thinking ??= value
     } else if (key === 'tools') {
-      if (!adapter.tools.includes(value)) return bad(`${label} must be one of ${adapter.tools.join(', ')}; got ${JSON.stringify(value)}.`)
+      if (!toolModes(adapter).includes(value))
+        return bad(`${label} must be one of ${toolModes(adapter).join(', ')}; got ${JSON.stringify(value)}.`)
       asked.tools ??= value
     } else {
       asked.model ??= value
@@ -132,7 +133,8 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[], named?: 
   if (hasNames(named))
     lines.push(`model: <name>       a model and thinking level from ~/.claude/agent-fleet/models.json: ${namedText(named)}.`)
   if (adapter.tiers) lines.push(`model: <tier>       the newest listed model of that tier: ${tierText(adapter)}.`)
-  lines.push(`tools: read|write   read: ${name} runs read-only and cannot edit files. write, or no tools line: it can.`)
+  lines.push(`tools: ${toolModes(adapter).join('|')}   required on an agent's first message, outside plan mode:`)
+  lines.push(...toolLines(adapter))
   if (adapter.thinking.length > 0)
     lines.push(`thinking: <level>   passed to ${name} as its thinking level: ${adapter.thinking.join(', ')}.`)
   else lines.push(`thinking:           refused: ${name} takes no thinking level.`)
@@ -146,16 +148,29 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[], named?: 
   lines.push('A message starting interrupt: stops the current step and runs at once.')
   lines.push(`A genuine answer ends with — answered by ${name}, <model>. Example:`)
   if (models[0]) lines.push(`model: ${models[0]}`)
+  lines.push(`tools: ${toolModes(adapter)[0]}`)
   if (adapter.thinking.includes('high')) lines.push('thinking: high')
   lines.push('Review the error handling in src/api.')
   return lines.join('\n')
+}
+
+const toolLines = (adapter: PromptAdapter) => Object.entries(adapter.tools).map(([mode, about]) => `  tools: ${mode.padEnd(8)} ${about}`)
+
+// A first message outside plan mode names its tools: the mode that lets the worker change things is never
+// what a missing line gets.
+export function toolsMissing(adapter: PromptAdapter): string {
+  return [
+    `A first message to a ${adapter.name} agent needs a tools line, so this message did not run. Put one of these at the top of the prompt:`,
+    ...toolLines(adapter),
+  ].join('\n')
 }
 
 // The plugin's skill on briefing and checking a fleet agent: skills/delegate/SKILL.md.
 export const DELEGATE_SKILL = 'fleet:delegate'
 
 export function descriptionOf(adapter: HelpAdapter, models: readonly string[], named?: NamedModels): string {
-  const top = models[0] ? [`\`model: ${models[0]}\``, '`tools: read`'] : ['`tools: read`']
+  const tools = `\`tools: ${toolModes(adapter).join('|')}\``
+  const top = models[0] ? [`\`model: ${models[0]}\``, tools] : [tools]
   if (adapter.thinking.length > 0) top.push('`thinking: high`')
   const steer = ' SendMessage steers it mid-run; one starting `interrupt:` stops its current step first.'
   const tiers = adapter.tiers
@@ -167,7 +182,7 @@ export function descriptionOf(adapter: HelpAdapter, models: readonly string[], n
   const when =
     ' Use it for work that benefits from a different model family, or to run coding slices in parallel without spending your own model.'
   const skill = ` Load the \`${DELEGATE_SKILL}\` skill before starting the first fleet agent in a session.`
-  return `${adapter.about}${when}${skill} Top lines: ${top.join(' ')}.${names}${tiers} \`fleet-help\` for more.${steer}`
+  return `${adapter.about}${when}${skill} Top lines: ${top.join(' ')}; a first message needs the tools line.${names}${tiers} \`fleet-help\` for more.${steer}`
 }
 
 // The offered models closest to one a harness refused, by shared name parts (deepseek, v4, free).

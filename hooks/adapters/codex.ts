@@ -101,7 +101,10 @@ export const codex = {
     default: 'sol',
     belongs: (id: string, tier: string) => id.endsWith(`-${tier}`),
   },
-  tools: ['read', 'write'], // write: the same as no tools line, which an agent may not think to leave out
+  tools: {
+    read: 'Codex runs commands in its read-only sandbox and cannot edit files.',
+    write: 'Codex edits files and runs commands in its workspace sandbox, and asks you before going past it.',
+  },
   thinking: THINKING,
   // codex-acp and its whole dependency tree, locked with integrity hashes in relay/codex-acp.
   relay: {
