@@ -20,7 +20,7 @@ Restart Claude Code afterwards, so it sees `codex` and `pi` on PATH; an agent ty
 
 ## Use
 
-Ask in plain language: "Have codex review src/api". Lines at the top of the prompt set options, and carry over to that agent's follow-ups. An agent's first message must carry a `tools:` line, except in plan mode; without one fleet refuses the run and lists the allowed values. A follow-up needs none once a tools line has been given; plan mode's read-only is not kept, so an agent started in plan mode needs a tools line when it runs outside it.
+Ask in plain language: "Have codex review src/api". A worker with no option lines can read, edit, run commands and use the web; Codex asks before going past its sandbox. Optional lines at the top of the prompt set options, and carry over to that agent's follow-ups: `tools: read` makes a run read-only, and for pi `tools: research` gives reading tools plus a web fetch. Plan mode forces read-only for that run only.
 
 | Line | Effect |
 | --- | --- |
@@ -28,7 +28,7 @@ Ask in plain language: "Have codex review src/api". Lines at the top of the prom
 | `model: <model>` | The Codex model |
 | `model: <tier>` | The newest model of that tier that Codex lists: `luna` (fast), `terra` (balanced), `sol` (workhorse) or `astra` (frontier); a tier with no listed model is refused. With no model line, the first message runs the model file's default, else the newest listed `sol` model, then Codex's own default when none is listed; follow-ups keep the agent's model |
 | `tools: read` | Read-only, whatever the permission mode |
-| `tools: write` | Codex edits in its workspace sandbox and asks before going past it |
+| `tools: write` | The same as no tools line: Codex edits in its workspace sandbox and asks before going past it |
 | `thinking: <level>` | Reasoning effort, `minimal` to `persistent`; an unknown level is refused |
 | `brief: <path>` | Puts the text of that file before this message's task, for this message only; not kept for follow-ups. The path is absolute with no spaces (it cannot be quoted), and the file is at most 65,536 bytes; a relative, missing, unreadable or larger file is refused |
 | `fleet-help` | Lists the options instead of running Codex |
@@ -42,7 +42,7 @@ The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and ch
 ## Permissions
 
 - **Read-only** (plan mode, or `tools: read`): Codex runs in its read-only sandbox with every MCP server and plugin switched off. It refuses to run in a project that has its own `.codex` folder, since Codex would load that folder's config as trusted.
-- **`tools: write`:** Codex works in its workspace sandbox and asks before going past it. Codex also edits outside a Git repository.
+- **Writable** (no tools line, or `tools: write`): Codex works in its workspace sandbox and asks before going past it. Codex also edits outside a Git repository.
 - A Codex question shows in Claude Code's dialog with only a one-time allow and a deny, so no approval outlives the run. No answer, or `claude -p`, is a deny. Bypass mode approves every question; don't-ask mode denies every one.
 - Codex's sandbox keeps `.git` read-only, so it asks before each `git add` and `git commit`. In the default mode fleet allows a plain `git add` or `git commit` once without asking you, and shows it as a step. Anything else is asked: `--amend`, any option before the subcommand, shell operators or substitution, and every other git write.
 - **Auto mode:** Codex runs with a permission profile from your Codex config, by default your config's own default profile, so the approver your config names decides what leaves the sandbox. With Codex's auto review that is its reviewer, not you, including for network requests if the profile allows them; a request the reviewer denies is blocked and does not reach you. Anything Codex still hands to fleet shows in the dialog. A read-only run stays read-only. With the setting `off`, auto mode asks you as the default mode does.
@@ -50,7 +50,7 @@ The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and ch
 - When Codex starts its own subagent, fleet approves that `Agent` call without asking you.
 - fleet's code registers `fleet:codex`; `agents/codex.md` declares the same agent so tools that identify a plugin's agents by their files, such as a permission gate on `Agent` calls, can find it.
 - Codex loads your own `~/.codex` config and instructions files.
-- **pi never asks for permission**, in any mode: there are no dialogs for a pi agent. With `tools: write` it has pi's default tools (read, bash, edit, write) and runs them as you, with no sandbox; a project's `.pi` resources load only where you have trusted the project in pi.
+- **pi never asks for permission**, in any mode: there are no dialogs for a pi agent. With no tools line, or `tools: write`, it has pi's default tools (read, bash, edit, write) and runs them as you, with no sandbox; a project's `.pi` resources load only where you have trusted the project in pi.
 - **pi read-only** (plan mode, or `tools: read`): pi gets only its `read`, `grep`, `find` and `ls` tools, no MCP servers, and none of the project's `.pi` resources or your own pi extensions (`-ne`), since an extension can replace a built-in tool such as `read`. Only fleet's own extensions load.
 - **pi research** (`tools: research`): the read-only run plus fleet's own `web_fetch` tool from `pi-extension/web-fetch.ts`, which only this mode loads. It fetches with GET only, http and https only, refuses a host that is, or resolves to, a loopback, private, link-local or unique-local address, follows at most 5 redirects and checks each before requesting it, stops after 20 seconds, reads at most 2 MB, turns HTML into plain text, returns at most 60,000 characters, and writes nothing to disk. A research worker can read files and fetch URLs, so it can send file contents out in a request. Plan mode runs a research request read-only, without `web_fetch`.
 

@@ -226,13 +226,12 @@ export function testWorld(given: Partial<World> = {}): World {
 }
 
 // Agent records as the store holds them, for a test that starts where another process left off. Writes
-// to the store are kept in `written`, by key. A record holds a writable tools choice unless the test gives
-// its own, so a first message needs no tools line.
+// to the store are kept in `written`, by key.
 export function agentStore(on: TestOn, records: Record<string, Partial<AgentRecord> & { harness: string }> = {}) {
   const held = new Map<string, unknown>(
     Object.entries(records).map(([id, record]) => [
       `agent:${id}`,
-      { handback: false, mode: 'default', choice: { tools: 'write' }, ...record },
+      { handback: false, mode: 'default', ...record },
     ]),
   )
   // Only fleet's agent keys: a model list or anything else goes on to the test's own hooks, or none.

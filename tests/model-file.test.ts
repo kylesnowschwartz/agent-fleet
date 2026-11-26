@@ -162,7 +162,7 @@ test("a named combination sets the run's model and thinking level", async ($, on
   await run($)
   expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6-astra')
   expect(JSON.parse(spawns[0]?.env?.RELAY_CONFIG ?? '{}')).toEqual({ reasoning_effort: 'high' })
-  expect(store.record('a1')?.choice).toEqual({ tools: 'write', model: 'gpt-6-astra', thinking: 'high' })
+  expect(store.record('a1')?.choice).toEqual({ model: 'gpt-6-astra', thinking: 'high' })
 })
 
 test("a prompt's own thinking line wins over the combination's", async ($, on) => {

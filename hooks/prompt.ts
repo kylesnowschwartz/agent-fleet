@@ -152,7 +152,7 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[], named?: 
   if (hasNames(named))
     lines.push(`model: <name>       a model and thinking level from ~/.claude/agent-fleet/models.json: ${namedText(named)}.`)
   if (adapter.tiers) lines.push(`model: <tier>       the newest listed model of that tier: ${tierText(adapter)}.`)
-  lines.push(`tools: ${toolModes(adapter).join('|')}   required outside plan mode until the agent has one; it carries over:`)
+  lines.push(`tools: ${toolModes(adapter).join('|')}   no line runs writable, as write does; plan mode forces read; a line carries over:`)
   lines.push(...toolLines(adapter))
   if (adapter.thinking.length > 0)
     lines.push(`thinking: <level>   passed to ${name} as its thinking level: ${adapter.thinking.join(', ')}.`)
@@ -177,15 +177,6 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[], named?: 
 }
 
 const toolLines = (adapter: PromptAdapter) => Object.entries(adapter.tools).map(([mode, about]) => `  tools: ${mode.padEnd(8)} ${about}`)
-
-// A first message outside plan mode names its tools: the mode that lets the worker change things is never
-// what a missing line gets.
-export function toolsMissing(adapter: PromptAdapter): string {
-  return [
-    `A first message to a ${adapter.name} agent needs a tools line, so this message did not run. Put one of these at the top of the prompt:`,
-    ...toolLines(adapter),
-  ].join('\n')
-}
 
 // The plugin's skill on briefing and checking a fleet agent: skills/delegate/SKILL.md.
 export const DELEGATE_SKILL = 'fleet:delegate'
@@ -214,7 +205,7 @@ export function descriptionOf(adapter: HelpAdapter, models: readonly string[], g
   const when =
     ' Use it for work that benefits from a different model family, or to run coding slices in parallel without spending your own model.'
   const skill = ` Load the \`${DELEGATE_SKILL}\` skill before starting the first fleet agent in a session.`
-  return `${adapter.about}${when}${skill} Top lines: ${top.join(' ')}; a first message needs the tools line.${names}${tiers} \`fleet-help\` for more.${steer}`
+  return `${adapter.about}${when}${skill} Top lines: ${top.join(' ')}; no tools line runs it writable.${names}${tiers} \`fleet-help\` for more.${steer}`
 }
 
 // The offered models closest to one a harness refused, by shared name parts (deepseek, v4, free).

@@ -47,7 +47,7 @@ brief: <absolute path>
 
 - `model:` with a tier picks the newest listed model of that tier. With no model line, the agent runs the default tier. The agent type's description lists the tiers.
 - `model:` with a name from the person's model file picks that model and thinking level; the description lists the names, and a file default replaces the default tier.
-- `tools:` is required on an agent's first message, outside plan mode; fleet refuses a first message without it. `tools: read` makes the run read-only, for review or investigation; `tools: write` is for work that changes files; `tools: research` is pi only, for reading the web without a shell. A follow-up keeps the agent's tools. Plan mode's read-only is not kept: an agent first run in plan mode needs a tools line when it runs outside it.
+- With no option lines a worker can read, edit, run commands and use the web; leave `tools:` out for most work. Optional: `tools: read` makes the run read-only, for review or investigation; `tools: research` (pi only) gives reading tools plus a web fetch, with no shell. A follow-up keeps the agent's tools. Plan mode forces read-only for that run only.
 - `thinking:` sets the reasoning effort.
 
 - `brief:` names an absolute path, with no spaces, to a text file of at most 65,536 bytes. Its text goes before that message's task, for that message only. Use it to fan one shared brief out to several workers: write the brief once, then send each worker only its own part:
@@ -96,4 +96,4 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - Codex in auto mode: the worker runs with the person's Codex permission profile, and Codex's own reviewer decides what leaves the sandbox.
 - Codex in other modes: a permission request shows as a dialog, except a plain `git add` or `git commit`.
 - Plan mode and `tools: read` are read-only; `tools: research` is read-only with web fetches, and plan mode drops the fetches.
-- pi never asks for permission: a pi worker has no dialogs, and with `tools: write` runs its tools as the person, with no sandbox.
+- pi never asks for permission: a pi worker has no dialogs, and with no tools line or `tools: write` runs its tools as the person, with no sandbox.

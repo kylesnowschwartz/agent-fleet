@@ -2,7 +2,7 @@ import { expect, mock, type TestBody, test } from 'claude-code/testing'
 
 import { codex } from '../hooks/adapters/codex'
 import { pi } from '../hooks/adapters/pi'
-import { BRIEF_BYTES, DELEGATE_SKILL, descriptionOf, helpOf, nearestModels, promptOf, toolsMissing } from '../hooks/prompt'
+import { BRIEF_BYTES, DELEGATE_SKILL, descriptionOf, helpOf, nearestModels, promptOf } from '../hooks/prompt'
 import { unwrapped } from '../hooks/register'
 import {
   agentStore,
@@ -83,34 +83,30 @@ test('codex-model and codex-tools lines are both passed and stripped from the pr
   expect(taskOf(spawns[0]?.input)).toBe('list files')
 })
 
-test("a first message with no tools line is refused with codex's tools and what each means, then the help", async ($, on) => {
+test('a first message with no tools line runs codex writable and stores no tools choice', async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, split(lines))
-  store.seed('a1', { choice: undefined })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
-  const { result } = await run($)
-  expect(spawns).toHaveLength(0)
-  expect(result.answer).toBe(`${toolsMissing(codex)}\n\n${HELP}`)
-  expect(result.answer).toContain('needs a tools line, so this message did not run')
-  expect(result.answer).toContain(`  tools: read     ${codex.tools.read}`)
-  expect(result.answer).toContain(`  tools: write    ${codex.tools.write}`)
+  await run($)
+  expect(spawns).toHaveLength(1)
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write' })
+  expect(store.record('a1')?.choice?.tools).toBeUndefined()
 })
 
-test("a first message to a pi agent with no tools line is refused with pi's tools", async ($, on) => {
+test('a first message to a pi agent with no tools line runs with pi\'s default tools', async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, split(lines))
-  store.seed('a1', { harness: 'pi', choice: undefined })
+  store.seed('a1', { harness: 'pi' })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
-  const { result } = await run($)
-  expect(spawns).toHaveLength(0)
-  expect(result.answer).toStartWith(toolsMissing(pi))
-  expect(result.answer).toContain(pi.tools.write)
+  await run($)
+  expect(spawns).toHaveLength(1)
+  expect(spawns[0]?.argv).not.toContain('--tools')
+  expect(spawns[0]?.argv).not.toContain('-ne')
 })
 
-test('a tools line on the first message runs, and its follow-up needs none', async ($, on) => {
+test('a tools line on the first message is stored, and its follow-up needs none', async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, split(lines))
-  store.seed('a1', { choice: undefined })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: write\ngo' })
   await run($)
   expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write' })
@@ -121,17 +117,17 @@ test('a tools line on the first message runs, and its follow-up needs none', asy
   expect(taskOf(spawns[1]?.input)).toBe('and the docs')
 })
 
-test('a saved session with no stored tools choice still needs a tools line outside plan mode', async ($, on) => {
+test('a saved session with no stored tools choice runs writable', async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, split(lines))
-  store.seed('a1', { choice: undefined, session: SID })
+  store.seed('a1', { session: SID })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go on' })
-  const { result } = await run($)
-  expect(spawns).toHaveLength(0)
-  expect(result.answer).toStartWith(toolsMissing(codex))
+  await run($)
+  expect(spawns).toHaveLength(1)
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write' })
 })
 
-test("plan mode's forced read-only is not stored, so the agent resumed outside plan mode still needs a tools line", async ($, on) => {
+test("plan mode's forced read-only is not stored, so the agent resumed outside plan mode runs writable", async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrangeReadOnly(on, spawns)
   on('agent.spawn', () => ({ model: 'codex', agentId: 'p1' }))
@@ -152,14 +148,15 @@ test("plan mode's forced read-only is not stored, so the agent resumed outside p
   await $.turn.start({ turnId: 't1', agentId: 'p1', text: 'look around' })
   await run($, { ...STEP, agentId: 'p1' })
   expect(spawns).toHaveLength(1)
+  expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'read-only' })
   expect(store.record('p1')?.choice?.tools).toBeUndefined()
   expect(store.record('p1')?.session).toBe(SID)
   await spawn('default', true)
   expect(store.record('p1')?.mode).toBe('default')
   await $.turn.start({ turnId: 't2', agentId: 'p1', text: 'now fix it' })
-  const { result } = await run($, { ...STEP, agentId: 'p1', turnId: 't2', messageCount: 2 })
-  expect(spawns).toHaveLength(1)
-  expect(result.answer).toStartWith(toolsMissing(codex))
+  await run($, { ...STEP, agentId: 'p1', turnId: 't2', messageCount: 2 })
+  expect(spawns).toHaveLength(2)
+  expect(spawns[1]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write' })
 })
 
 test('a follow-up turn without a tools line keeps the agent tools', async ($, on) => {
@@ -358,7 +355,7 @@ test("a tools line outside the adapter's list is refused; thinking levels come f
 test('help is generated from the adapter fields', () => {
   const stubHelp = helpOf(STUB, [])
   expect(stubHelp).toContain(
-    'tools: read|write   required outside plan mode until the agent has one; it carries over:\n  tools: read     stub reads only.',
+    'tools: read|write   no line runs writable, as write does; plan mode forces read; a line carries over:\n  tools: read     stub reads only.',
   )
   expect(stubHelp).toContain('low, high')
   expect(stubHelp).toContain('— answered by stub')
@@ -373,7 +370,7 @@ test('help and description say codex steers mid-run and takes interrupt:', () =>
   expect(descriptionOf(codex, [])).toContain('steers it mid-run')
   expect(descriptionOf(codex, [])).toContain('`interrupt:`')
   expect(descriptionOf(codex, ['gpt-6-luna'])).toContain(
-    '`model: gpt-6-luna` `tools: read|write` `thinking: high`; a first message needs the tools line.',
+    '`model: gpt-6-luna` `tools: read|write` `thinking: high`; no tools line runs it writable.',
   )
 })
 
@@ -509,7 +506,7 @@ test("a brief file's text goes before the message's task, for that message only"
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'brief: /briefs/shared.md\nreview a.ts' })
   await run($)
   expect(taskOf(spawns[0]?.input)).toBe('Shared context.\nRules.\n\nreview a.ts')
-  expect(store.record('a1')?.choice).toEqual({ tools: 'write' })
+  expect(store.record('a1')?.choice).toBeUndefined()
   await $.turn.start({ turnId: 't2', agentId: 'a1', text: 'and b.ts' })
   await run($, { ...STEP, turnId: 't2', messageCount: 2 })
   expect(taskOf(spawns[1]?.input)).toBe('and b.ts')
