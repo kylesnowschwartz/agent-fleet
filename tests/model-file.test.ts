@@ -107,6 +107,16 @@ test("a name whose model the harness's list lacks is left out of the description
   expect(descriptionOf(codex, ['gpt-6.1-sol', 'gpt-6-astra'], CODEX)).toContain('Named models from the model file: review (astra).')
 })
 
+test('a pi id that is part of a listed id, which pi resolves to that model, is not retired', () => {
+  const partial: NamedModels = { models: { quick: { model: 'google/gemini-2.5-fla' }, gone: { model: 'google/gemini-1.0-pro' } } }
+  const listed = ['google/gemini-2.5-flash', 'google/gemini-3-pro']
+  expect(descriptionOf(pi, listed, partial)).toContain('Named models from the model file: quick (google/gemini-2.5-fla).')
+  expect(modelOf(pi, 'quick', listed, partial)).toEqual({ model: 'google/gemini-2.5-fla' })
+  expect(modelOf(pi, 'gone', listed, partial)).toHaveProperty('error')
+  // A Codex id is matched whole: gpt-6 is not gpt-6-sol.
+  expect(modelOf(codex, 'old', ['gpt-6-sol'], { models: { old: { model: 'gpt-6' } } })).toHaveProperty('error')
+})
+
 test('a run naming a name whose model the harness no longer lists says so and points at /fleet:models', () => {
   const refused = modelOf(pi, 'fast', ['google/gemini-2.5-pro'], PI)
   expect(refused).toEqual({
