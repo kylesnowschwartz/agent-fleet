@@ -152,7 +152,7 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[], named?: 
   if (hasNames(named))
     lines.push(`model: <name>       a model and thinking level from ~/.claude/agent-fleet/models.json: ${namedText(named)}.`)
   if (adapter.tiers) lines.push(`model: <tier>       the newest listed model of that tier: ${tierText(adapter)}.`)
-  lines.push(`tools: ${toolModes(adapter).join('|')}   required on an agent's first message, outside plan mode:`)
+  lines.push(`tools: ${toolModes(adapter).join('|')}   required outside plan mode until the agent has one; it carries over:`)
   lines.push(...toolLines(adapter))
   if (adapter.thinking.length > 0)
     lines.push(`thinking: <level>   passed to ${name} as its thinking level: ${adapter.thinking.join(', ')}.`)

@@ -109,7 +109,7 @@ test('with no listed default-tier model a first message runs with no model, unre
 test('a follow-up with no model line keeps the stored model', async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, split(lines))
-  store.seed('a1', { session: 'sid-old', choice: { model: 'gpt-6-sol' } })
+  store.seed('a1', { session: 'sid-old', choice: { model: 'gpt-6-sol', tools: 'write' } })
   listed(on, LISTED)
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   await run($)

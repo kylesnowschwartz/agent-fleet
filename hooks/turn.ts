@@ -249,7 +249,9 @@ async function begin(
   const held = record.choice
   // What the person allows Claude itself, as the spawn carried it: plan mode is read-only here too.
   const mode = record.mode as Mode
-  if (record.session === undefined && asked.tools === undefined && held?.tools === undefined && mode !== 'plan')
+  // Outside plan mode a run starts only with a tools mode this message states or the agent has stored; plan
+  // mode's forced read-only is never stored, so a session begun there does not count.
+  if (asked.tools === undefined && held?.tools === undefined && mode !== 'plan')
     return `${toolsMissing(adapter)}\n\n${helpOf(adapter, await cachedModels($, adapter), w.named.get(adapter.name))}`
   const brief = asked.brief === undefined ? undefined : await briefOf($, adapter, asked.brief)
   if (brief && 'error' in brief) return `${brief.error}\n\n${helpOf(adapter, await cachedModels($, adapter), w.named.get(adapter.name))}`

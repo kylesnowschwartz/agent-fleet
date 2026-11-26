@@ -64,12 +64,13 @@ function arrangeReadOnly(on: TestOn, spawns: Spawn[]) {
   })
   on('fs.list', () => ({ value: [] }))
   pinRead(on)
-  agentStore(on, { a1: { harness: 'codex' } })
+  const store = agentStore(on, { a1: { harness: 'codex' } })
   on('process.spawn', async function* (_, e) {
     spawns.push({ argv: [...e.argv], input: e.input, env: e.env })
     yield* split(lines)
     return { value: { code: 0, signal: null } }
   })
+  return store
 }
 
 test('codex-model and codex-tools lines are both passed and stripped from the prompt', async ($, on) => {
@@ -120,13 +121,45 @@ test('a tools line on the first message runs, and its follow-up needs none', asy
   expect(taskOf(spawns[1]?.input)).toBe('and the docs')
 })
 
-test('a message to an agent with a session needs no tools line', async ($, on) => {
+test('a saved session with no stored tools choice still needs a tools line outside plan mode', async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, split(lines))
   store.seed('a1', { choice: undefined, session: SID })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go on' })
-  await run($)
+  const { result } = await run($)
+  expect(spawns).toHaveLength(0)
+  expect(result.answer).toStartWith(toolsMissing(codex))
+})
+
+test("plan mode's forced read-only is not stored, so the agent resumed outside plan mode still needs a tools line", async ($, on) => {
+  const spawns: Spawn[] = []
+  const store = arrangeReadOnly(on, spawns)
+  on('agent.spawn', () => ({ model: 'codex', agentId: 'p1' }))
+  const spawn = (permissionMode: string, resume?: true) =>
+    $.agent.spawn({
+      tool_use_id: resume ? 'toolu_resume' : 'toolu_first',
+      subagentType: 'fleet:codex',
+      prompt: resume ? 'now fix it' : 'look around',
+      description: 'd',
+      provider: { plugin: 'engine', tier: 'core' },
+      parentModel: 'haiku',
+      background: true,
+      fork: false,
+      permissionMode,
+      ...(resume ? { resume: { agentId: 'p1' } } : {}),
+    } as never)
+  await spawn('plan')
+  await $.turn.start({ turnId: 't1', agentId: 'p1', text: 'look around' })
+  await run($, { ...STEP, agentId: 'p1' })
   expect(spawns).toHaveLength(1)
+  expect(store.record('p1')?.choice?.tools).toBeUndefined()
+  expect(store.record('p1')?.session).toBe(SID)
+  await spawn('default', true)
+  expect(store.record('p1')?.mode).toBe('default')
+  await $.turn.start({ turnId: 't2', agentId: 'p1', text: 'now fix it' })
+  const { result } = await run($, { ...STEP, agentId: 'p1', turnId: 't2', messageCount: 2 })
+  expect(spawns).toHaveLength(1)
+  expect(result.answer).toStartWith(toolsMissing(codex))
 })
 
 test('a follow-up turn without a tools line keeps the agent tools', async ($, on) => {
@@ -325,7 +358,7 @@ test("a tools line outside the adapter's list is refused; thinking levels come f
 test('help is generated from the adapter fields', () => {
   const stubHelp = helpOf(STUB, [])
   expect(stubHelp).toContain(
-    "tools: read|write   required on an agent's first message, outside plan mode:\n  tools: read     stub reads only.",
+    'tools: read|write   required outside plan mode until the agent has one; it carries over:\n  tools: read     stub reads only.',
   )
   expect(stubHelp).toContain('low, high')
   expect(stubHelp).toContain('— answered by stub')

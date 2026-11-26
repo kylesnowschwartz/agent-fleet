@@ -20,7 +20,7 @@ Restart Claude Code afterwards, so it sees `codex` and `pi` on PATH; an agent ty
 
 ## Use
 
-Ask in plain language: "Have codex review src/api". Lines at the top of the prompt set options, and carry over to that agent's follow-ups. An agent's first message must carry a `tools:` line, except in plan mode; without one fleet refuses the run and lists the allowed values. A follow-up needs none.
+Ask in plain language: "Have codex review src/api". Lines at the top of the prompt set options, and carry over to that agent's follow-ups. An agent's first message must carry a `tools:` line, except in plan mode; without one fleet refuses the run and lists the allowed values. A follow-up needs none once a tools line has been given; plan mode's read-only is not kept, so an agent started in plan mode needs a tools line when it runs outside it.
 
 | Line | Effect |
 | --- | --- |
