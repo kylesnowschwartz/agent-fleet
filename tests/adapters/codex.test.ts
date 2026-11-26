@@ -200,7 +200,7 @@ test('only the last message is the answer, signed with the model the session run
   arrange(on, spawns)
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { chunks, result } = await runTurn($)
-  expect(result.answer).toBe('REDIRECTED\n\n— answered by codex, gpt-6.1-sol')
+  expect(result.answer).toBe('REDIRECTED\n\nWorker activity: ran 1 command (sleep 33).\n\n— answered by codex, gpt-6.1-sol')
   expect(result.usage).toEqual({
     model: 'gpt-6.1-sol',
     input_tokens: 22219,
@@ -208,9 +208,9 @@ test('only the last message is the answer, signed with the model the session run
     cache_read_input_tokens: 0,
     cache_creation_input_tokens: 0,
   })
-  // codex's command is a call to fleet's tool, not text in the answer.
+  // codex's command is a call to fleet's tool, not text in the answer; the activity line only names it.
   expect(chunks.some((c) => c.kind === 'input' && JSON.parse(c.json).title === 'sleep 33')).toBe(true)
-  expect(chunks.some((c) => c.kind === 'text' && c.text.includes('sleep 33'))).toBe(false)
+  expect(chunks.some((c) => c.kind === 'text' && c.text.includes('sleep 33') && !c.text.includes('Worker activity'))).toBe(false)
   expect(chunks.some((c) => c.kind === 'text' && c.text.includes('▸ interrupted'))).toBe(true)
 })
 
@@ -241,7 +241,7 @@ test('an interrupt the relay already ran is neither rerun nor named as undeliver
   sent()
   const { result, calls } = await pending
   expect(spawns).toHaveLength(1)
-  expect(result.answer).toBe('REDIRECTED\n\n— answered by codex, gpt-6.1-sol')
+  expect(result.answer).toBe('REDIRECTED\n\nWorker activity: ran 1 command (sleep 33).\n\n— answered by codex, gpt-6.1-sol')
   expect(result.answer).not.toContain('Not delivered')
   // The command the interrupt cut off is closed when the relay reports the interrupt, not left running.
   expect(calls).toEqual([{ result: 'interrupted', isError: true }])

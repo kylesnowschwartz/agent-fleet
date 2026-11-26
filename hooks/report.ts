@@ -6,6 +6,47 @@ import { answeredBy, type StepWriter } from './writer'
 
 export type Totals = { -readonly [K in keyof Usage]: Usage[K] }
 export type Finished = { signed: string; usage: TurnUsage | null; chunks: TurnStepChunk[] }
+// What a run did, as its harness's tool calls show it: the files it changed, by path; the commands it ran,
+// by their titles; and how many URLs it fetched.
+export type Activity = { readonly changed: Set<string>; readonly commands: string[]; fetched: number }
+
+const FILES_SHOWN = 8
+const COMMANDS_SHOWN = 5
+const COMMAND_CHARS = 60
+const ACTIVITY_CHARS = 800
+
+// A file's name, or its whole path when another changed file has the same name.
+function namesOf(paths: readonly string[]): string[] {
+  const base = (path: string) => path.split('/').filter(Boolean).at(-1) ?? path
+  const counts = new Map<string, number>()
+  for (const path of paths) counts.set(base(path), (counts.get(base(path)) ?? 0) + 1)
+  return paths.map((path) => ((counts.get(base(path)) ?? 0) > 1 ? path : base(path)))
+}
+
+function listed(items: readonly string[], shown: number): string {
+  const head = items.slice(0, shown).join(', ')
+  return items.length > shown ? `${head}, … ${items.length - shown} more` : head
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+// One line, at most ACTIVITY_CHARS long; nothing when the run changed, ran and fetched nothing.
+export function activityText(did: Activity): string {
+  const parts: string[] = []
+  const changed = [...did.changed]
+  if (changed.length > 0) parts.push(`changed ${plural(changed.length, 'file', 'files')} (${listed(namesOf(changed), FILES_SHOWN)})`)
+  if (did.commands.length > 0) {
+    const commands = did.commands.map((c) => {
+      const line = c.replace(/\s+/g, ' ').trim()
+      return line.length > COMMAND_CHARS ? `${line.slice(0, COMMAND_CHARS - 1)}…` : line
+    })
+    parts.push(`ran ${plural(commands.length, 'command', 'commands')} (${listed(commands, COMMANDS_SHOWN)})`)
+  }
+  if (did.fetched > 0) parts.push(`fetched ${plural(did.fetched, 'URL', 'URLs')}`)
+  if (parts.length === 0) return ''
+  const line = `Worker activity: ${parts.join('; ')}.`
+  return line.length > ACTIVITY_CHARS ? `${line.slice(0, ACTIVITY_CHARS - 1)}…` : line
+}
 
 export function finish(args: {
   readonly adapter: Adapter
@@ -18,6 +59,7 @@ export function finish(args: {
   readonly steered: number
   readonly inbox: Inbox | undefined
   readonly denied: readonly string[] // the permission requests refused during the run, as requestOf names them
+  readonly did: Activity
   readonly total: Totals
   readonly writer: StepWriter // the run's: an answer said before its last step-ending chunk is said again
 }): Finished {
@@ -52,6 +94,12 @@ export function finish(args: {
     const partial = report.trim()
     report = partial ? `${partial}\n\n${refused}` : refused
     say(`\n\n${refused}`)
+  }
+  const activity = activityText(args.did)
+  if (activity) {
+    const partial = report.trim()
+    report = partial ? `${partial}\n\n${activity}` : activity
+    say(`\n\n${activity}`)
   }
   const named = args.failure ? '' : args.answeredBy
   const usage: TurnUsage | null = named

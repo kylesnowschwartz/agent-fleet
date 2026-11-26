@@ -13,8 +13,16 @@ export type Norm =
   | { readonly k: 'text' | 'thinking' | 'tool'; readonly t: string }
   // A harness tool call that starts, then ends: each becomes a call to the plugin's own tool in Claude Code's
   // transcript, its row drawn by the plugin. A harness that reports only `tool` keeps a text line instead.
-  // path: the file the call acts on, when the agent names one (its row links to it).
-  | { readonly k: 'call'; readonly id: string; readonly kind: string; readonly title: string; readonly path?: string }
+  // path: the file the call acts on, when the agent names one (its row links to it); paths: every file it
+  // acts on, when it names more than one.
+  | {
+      readonly k: 'call'
+      readonly id: string
+      readonly kind: string
+      readonly title: string
+      readonly path?: string
+      readonly paths?: readonly string[]
+    }
   | { readonly k: 'called'; readonly id: string; readonly output: string; readonly failed: boolean }
   // The agent's plan, whole, each time it changes.
   | { readonly k: 'plan'; readonly entries: readonly { readonly content: string; readonly status: string }[] }

@@ -160,6 +160,7 @@ function sessionEvents(cwdOf: () => string) {
           kind: kinds.get(id) ?? 'other',
           title: clip(relative(title, cwd)),
           ...(path ? { path } : {}),
+          ...(known.length > 1 ? { paths: known } : {}),
         })
         const out: Norm[] = []
         // Announced once, when it starts running: opencode names the command only in an update.

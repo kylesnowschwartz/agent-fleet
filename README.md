@@ -34,7 +34,7 @@ Ask in plain language: "Have codex review src/api". Lines at the top of the prom
 
 For pi, `tools:` also takes `research`: the read-only tools plus `web_fetch`, which GETs an http or https URL and returns its text, with no shell and no edits. Codex refuses `tools: research`. A model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`; pi has no tiers, and with no model line pi runs the model file's default, else its own default. `thinking:` takes `off` to `max`.
 
-A message to a running agent reaches Codex or pi at its next step; a message starting `interrupt:` stops the current step first. An answer ends with the model the harness reports, or `model not reported`.
+A message to a running agent reaches Codex or pi at its next step; a message starting `interrupt:` stops the current step first. Before that, a `Worker activity:` line records what the run did, from its tool calls: the files it changed, the commands it ran (as the harness titles them) and how many URLs it fetched, each list capped. A run that did none of these has no such line. An answer ends with the model the harness reports, or `model not reported`.
 
 The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and check a fleet agent; Claude loads it before starting the first one.
 

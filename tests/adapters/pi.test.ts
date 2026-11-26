@@ -251,7 +251,7 @@ test("pi's command ends the step with a call to fleet's tool, and the turn ends 
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result, calls } = await runTurn($)
   expect(calls).toEqual([{ result: 'a.txt' }])
-  expect(result.answer).toBe('done\n\n— answered by pi, openrouter/kimi')
+  expect(result.answer).toBe('done\n\nWorker activity: ran 1 command (ls).\n\n— answered by pi, openrouter/kimi')
   expect(spawns).toHaveLength(1)
 })
 

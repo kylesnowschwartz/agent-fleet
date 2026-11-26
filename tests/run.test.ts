@@ -783,10 +783,10 @@ test("an answer said before the run's last call is said again in the last step",
   arrange(on, spawns, [{ stream: 'stdout', text: relayLines(events) }])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { chunks, result } = await runTurn($)
-  expect(result.answer).toBe('I need access to rex.\n\n— answered by codex, gpt-6.1-sol')
+  expect(result.answer).toBe('I need access to rex.\n\nWorker activity: ran 1 command (rex whoami).\n\n— answered by codex, gpt-6.1-sol')
   const lastCall = chunks.findLastIndex((c) => c.kind === 'tool')
   const after = chunks.slice(lastCall + 1).map((c) => (c.kind === 'text' ? c.text : ''))
-  expect(after.join('')).toBe('I need access to rex.\n\n— answered by codex, gpt-6.1-sol')
+  expect(after.join('')).toBe('I need access to rex.\n\nWorker activity: ran 1 command (rex whoami).\n\n— answered by codex, gpt-6.1-sol')
 })
 
 // Found only through agent.list (spawned before fleet loaded, evicted, or a store that did not answer): its

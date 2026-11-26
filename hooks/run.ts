@@ -6,7 +6,7 @@ import type { Adapter, Ask, Mode } from './adapter'
 import { closeChildren, route } from './children'
 import { shortModelOf, stepOf } from './progress'
 import { nearestModels } from './prompt'
-import { finish, type Totals } from './report'
+import { type Activity, finish, type Totals } from './report'
 import type { Inbox } from './steer'
 import { allowUnasked, answerAsk, closeInbox, requestOf, undeliveredSteers } from './steer'
 import type { World } from './world'
@@ -37,6 +37,9 @@ export type RunInput = {
   save(session: string): Promise<void>
 }
 
+// The ACP kinds that change a file.
+const CHANGES = new Set(['edit', 'delete', 'move'])
+
 const PLAN_MARKS: Record<string, string> = { pending: '☐', in_progress: '◐', completed: '☑' }
 
 // What a run has heard so far, as the harness's events come in.
@@ -58,6 +61,8 @@ type RunState = {
   readonly last: Totals // the last model call's usage: Claude Code reads input + cache as the agent's context
   plan: string
   plans: number
+  readonly did: Activity
+  readonly calls: Map<string, { readonly kind: string; readonly paths: readonly string[] }> // open calls, for their end
 }
 type Context = { readonly w: World; readonly agentId: string; readonly adapter: Adapter; readonly type: string; readonly inbox?: Inbox }
 
@@ -131,6 +136,10 @@ function take(s: RunState, c: Context, event: Norm): (TurnStepChunk | Mark)[] {
       return [s.writer.thinking(event.t)]
     case 'call': {
       s.open.add(event.id)
+      const paths = event.paths ?? (event.path ? [event.path] : [])
+      s.calls.set(event.id, { kind: event.kind, paths })
+      // A command ran once it started; a change or a fetch counts once it succeeds.
+      if (event.kind === 'execute') s.did.commands.push(event.title)
       if (event.kind === 'compact') s.compacting.add(event.id)
       const input = { kind: event.kind, title: event.title, ...(event.path ? { path: event.path } : {}) }
       // Compaction is a row of its own, not a step the agent took.
@@ -153,10 +162,15 @@ function take(s: RunState, c: Context, event: Norm): (TurnStepChunk | Mark)[] {
         { kind: 'call-end', id, output: listed, failed: false },
       ]
     }
-    case 'called':
+    case 'called': {
       if (!s.open.delete(event.id)) return []
+      const call = s.calls.get(event.id)
+      s.calls.delete(event.id)
+      if (call && !event.failed && CHANGES.has(call.kind)) for (const path of call.paths) s.did.changed.add(path)
+      if (call?.kind === 'fetch' && !event.failed) s.did.fetched += 1
       if (s.compacting.has(event.id) && !event.failed) s.compacted = true
       return [{ kind: 'call-end', id: event.id, output: event.output, failed: event.failed }]
+    }
     case 'child':
     case 'of': {
       // Only a spawn, a step of its own, ends the text block it falls in.
@@ -221,6 +235,8 @@ export async function* run(
     last: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
     plan: '',
     plans: 0,
+    did: { changed: new Set(), commands: [], fetched: 0 },
+    calls: new Map(),
   }
   const c: Context = { w, agentId, adapter, type: `${$.plugin.name}:${adapter.name}`, ...(inbox ? { inbox } : {}) }
   const parse = adapter.events(session)
@@ -373,6 +389,7 @@ export async function* run(
     steered: s.steered,
     inbox,
     denied: [...s.denied, ...s.unanswered.values()],
+    did: s.did,
     total: s.last,
     writer: s.writer,
   })
