@@ -33,13 +33,15 @@ export const typed = (e: {
 const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
 // A read-only run gets pi's reading tools only, and ignores the project's trust-gated .pi resources (-na):
-// a project the person once trusted would otherwise load its extensions, which are code; -e extensions
-// such as the inbox still load. --no-mcp: a tool list keeps MCP tools unless it names them.
-const READ_ONLY = ['--tools', 'read,grep,find,ls', '-na', '--no-mcp']
+// a project the person once trusted would otherwise load its extensions, which are code. -ne loads none of
+// the person's own extensions either: one may register a tool under a built-in's name, such as read, and
+// replace it. -e extensions such as the inbox still load. --no-mcp: a tool list keeps MCP tools unless it
+// names them.
+const READ_ONLY = ['--tools', 'read,grep,find,ls', '-na', '-ne', '--no-mcp']
 // A research run is a read-only run with one more tool, web_fetch, from fleet's own extension, which only
 // this mode loads: no shell, no edit or write, nothing written to disk by the fetch.
 export const WEB_FETCH = 'web_fetch'
-const RESEARCH = ['--tools', `read,grep,find,ls,${WEB_FETCH}`, '-na', '--no-mcp']
+const RESEARCH = ['--tools', `read,grep,find,ls,${WEB_FETCH}`, '-na', '-ne', '--no-mcp']
 
 // The flags that pick the run's session, model and tools.
 const runFlags = (choice: Choice, agentId: string, root: string) => [

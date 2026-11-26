@@ -55,7 +55,7 @@ const CAPTURED = [
 const INBOX = '/home/u/.claude/agent-fleet/inbox/pi-a1.jsonl'
 const EXTENSION = ['-e', `${ROOT}/pi-extension/inbox.ts`]
 const SESSION = ['--session-id', 'pi-a1']
-const READ_ONLY = ['--tools', 'read,grep,find,ls', '-na', '--no-mcp']
+const READ_ONLY = ['--tools', 'read,grep,find,ls', '-na', '-ne', '--no-mcp']
 const ANSWER = [
   { type: 'session', version: 3, id: 'pi-a1', cwd: CWD },
   { type: 'message_start', message: { role: 'assistant', provider: 'google', model: 'gemini-2.5-flash' } },
@@ -102,7 +102,7 @@ test('plan mode runs pi read-only whatever the tools line says', async ($, on) =
   arrangePi(on, spawns, 'plan')
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: write\ngo' })
   await run($)
-  expect(spawns[0]?.argv.slice(-4)).toEqual(READ_ONLY)
+  expect(spawns[0]?.argv.slice(-READ_ONLY.length)).toEqual(READ_ONLY)
 })
 
 test('the session registers an agent type for each harness on PATH', async ($, on) => {
@@ -126,7 +126,7 @@ test("a research run gets the reading tools and web_fetch from fleet's own exten
   arrangePi(on, spawns)
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: research\ngo' })
   await run($)
-  const research = ['-e', `${ROOT}/pi-extension/web-fetch.ts`, '--tools', 'read,grep,find,ls,web_fetch', '-na', '--no-mcp']
+  const research = ['-e', `${ROOT}/pi-extension/web-fetch.ts`, '--tools', 'read,grep,find,ls,web_fetch', '-na', '-ne', '--no-mcp']
   expect(spawns[0]?.argv).toEqual(['pi', '-p', '--mode', 'json', ...EXTENSION, ...SESSION, ...research])
   expect(spawns[0]?.argv.join(' ')).not.toContain('bash')
 })
@@ -147,7 +147,7 @@ test('plan mode runs a research request read-only, without web_fetch', async ($,
   arrangePi(on, spawns, 'plan')
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: research\ngo' })
   await run($)
-  expect(spawns[0]?.argv.slice(-4)).toEqual(READ_ONLY)
+  expect(spawns[0]?.argv.slice(-READ_ONLY.length)).toEqual(READ_ONLY)
 })
 
 test('a web_fetch call is a fetch row titled with its URL', () => {
