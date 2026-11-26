@@ -216,6 +216,16 @@ async function* refuse(
   return yield* respond(e, textChunks(refused), refused)
 }
 
+// A text's length in UTF-8 bytes.
+function utf8Bytes(text: string): number {
+  let bytes = 0
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4
+  }
+  return bytes
+}
+
 // A brief line's file as text, for this message only, or why it cannot be used.
 async function briefOf($: Engine, adapter: Adapter, path: string): Promise<{ text: string } | { error: string }> {
   const bad = (why: string) => ({ error: `Invalid ${adapter.name} prompt line ${JSON.stringify(`brief: ${path}`)}: ${why}` })
@@ -223,8 +233,10 @@ async function briefOf($: Engine, adapter: Adapter, path: string): Promise<{ tex
   if (found === undefined) return bad('no file is there.')
   if (found.kind !== 'file') return bad('it is not a file.')
   if (found.size > BRIEF_BYTES) return bad(`it is ${found.size} bytes; a brief is at most ${BRIEF_BYTES}.`)
-  const text = await $.fs.read(path).catch(() => undefined)
+  // The cap holds on the bytes read too: the file can grow after its stat.
+  const text = await $.fs.read(path, { as: 'text', length: BRIEF_BYTES + 1 }).catch(() => undefined)
   if (text === undefined) return bad('it could not be read.')
+  if (utf8Bytes(text) > BRIEF_BYTES) return bad(`it is larger than ${BRIEF_BYTES} bytes; a brief is at most ${BRIEF_BYTES}.`)
   return { text: text.trim() }
 }
 

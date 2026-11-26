@@ -537,3 +537,15 @@ test('a brief line naming a missing, oversized or unreadable file, or a folder, 
   }
   expect(spawns).toHaveLength(0)
 })
+
+test('a brief that grows past the cap after its stat is refused by the bytes read', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines))
+  briefFiles(on, { '/briefs/growing.md': { size: 3, text: `${'é'.repeat(BRIEF_BYTES / 2)}x` } })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'brief: /briefs/growing.md\ngo' })
+  const { result } = await run($)
+  expect(spawns).toHaveLength(0)
+  expect(result.answer).toStartWith(
+    `Invalid codex prompt line "brief: /briefs/growing.md": it is larger than ${BRIEF_BYTES} bytes; a brief is at most ${BRIEF_BYTES}.`,
+  )
+})
