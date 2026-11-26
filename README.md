@@ -93,6 +93,8 @@ A `model:` line's value is a name from the file first, then a tier word, then a 
 
 At session start, at most once a day per harness, fleet compares the file's ids with the model list it already fetches in the background, and logs one line naming each name whose id the harness no longer lists; an id on a provider the harness does not list at all (pi lists only providers it has a credential for) is not reported. It records the time in `~/.claude/agent-fleet/models-checked.json` and stays silent when a harness cannot list its models.
 
+When the harness's cached model list is not empty, the agent type's description leaves out each name whose id that list lacks, by the same rule, and a run that names one, or a first message whose file default is one, is refused with a message that names the model and points at `/fleet:models`.
+
 `/fleet:models` runs `node scripts/models-check.mjs`, shows the differences, and edits the model file only for the changes you choose. The script alone changes no file. For each harness in the model file whose CLI is on PATH, it runs the harness's model list command (`pi --list-models`, `codex debug models`) and reports:
 
 - names whose model is not in the list (a Codex tier word is not checked);

@@ -1,5 +1,6 @@
 import { type HelpAdapter, type PromptAdapter, type TierAdapter, toolModes } from './adapter'
 import type { NamedModels } from './model-file'
+import { retiredIds } from './retired'
 
 // A model never starts with '-': passed as its own argument, it would read as a flag.
 const VALUE = { model: /^[A-Za-z0-9_.:/*~@+][A-Za-z0-9_.:/*~@+-]*$/, tools: /^[A-Za-z0-9_*+,:.-]+$/, thinking: /^\S+$/ }
@@ -36,6 +37,10 @@ export function modelOf(
 ): { model: string; thinking?: string } | { error: string } {
   const entry = named && Object.hasOwn(named.models, asked) ? named.models[asked] : undefined
   if (entry === undefined) return tierModel(adapter, asked, models)
+  if (retiredIds(adapter, [entry.model], models).length > 0)
+    return {
+      error: `${adapter.name} does not list ${entry.model}, the model the name ${asked} gives in ~/.claude/agent-fleet/models.json, so this message did not run. Run /fleet:models to compare the file with ${adapter.name}'s list, or name another model.`,
+    }
   const resolved = tierModel(adapter, entry.model, models)
   return 'error' in resolved || entry.thinking === undefined ? resolved : { ...resolved, thinking: entry.thinking }
 }
@@ -168,13 +173,23 @@ export function toolsMissing(adapter: PromptAdapter): string {
 // The plugin's skill on briefing and checking a fleet agent: skills/delegate/SKILL.md.
 export const DELEGATE_SKILL = 'fleet:delegate'
 
-export function descriptionOf(adapter: HelpAdapter, models: readonly string[], named?: NamedModels): string {
+// The model file's names whose model the harness still lists; with no list read yet, every name.
+function listedNames(adapter: TierAdapter, models: readonly string[], named: NamedModels | undefined): NamedModels | undefined {
+  if (named === undefined) return undefined
+  const kept = Object.entries(named.models).filter(([, entry]) => retiredIds(adapter, [entry.model], models).length === 0)
+  if (kept.length === Object.keys(named.models).length) return named
+  const listed = Object.fromEntries(kept)
+  return { ...(named.default && Object.hasOwn(listed, named.default) ? { default: named.default } : {}), models: listed }
+}
+
+export function descriptionOf(adapter: HelpAdapter, models: readonly string[], given?: NamedModels): string {
+  const named = listedNames(adapter, models, given)
   const tools = `\`tools: ${toolModes(adapter).join('|')}\``
   const top = models[0] ? [`\`model: ${models[0]}\``, tools] : [tools]
   if (adapter.thinking.length > 0) top.push('`thinking: high`')
   const steer = ' SendMessage steers it mid-run; one starting `interrupt:` stops its current step first.'
   const tiers = adapter.tiers
-    ? ` A model line may give a tier instead, which picks the newest listed model of that tier; tiers are ${tierText(adapter)}.${adapter.tiers.default && !named?.default ? ` No model line: the newest listed ${adapter.tiers.default} model.` : ''}`
+    ? ` A model line may give a tier instead, which picks the newest listed model of that tier; tiers are ${tierText(adapter)}.${adapter.tiers.default && !given?.default ? ` No model line: the newest listed ${adapter.tiers.default} model.` : ''}`
     : ''
   const names = hasNames(named)
     ? ` Named models from the model file: ${namedText(named)}.${named.default ? ` No model line: ${named.default}.` : ''}`

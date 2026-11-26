@@ -94,6 +94,41 @@ test('the description and help list the names, with what each is for or its mode
   expect(descriptionOf(pi, [])).not.toContain('Named models')
 })
 
+test("a name whose model the harness's list lacks is left out of the description, and its default with it", () => {
+  // pi lists google's models, but not gemini-2.5-flash any more.
+  const description = descriptionOf(pi, ['google/gemini-2.5-pro', 'google/gemini-3-flash'], PI)
+  expect(description).toContain('Named models from the model file: deep (google/gemini-2.5-pro).')
+  expect(description).not.toContain('fast')
+  // An empty list proves nothing, and a provider pi does not list is unreachable, not retired: every name stays.
+  expect(descriptionOf(pi, [], PI)).toContain('fast (quick lookups and easy edits), deep')
+  expect(descriptionOf(pi, ['openai/gpt-x'], PI)).toContain('fast (quick lookups and easy edits), deep')
+  // A tier word is never retired.
+  expect(descriptionOf(codex, LISTED, CODEX)).toContain('review (astra), sol (gpt-6-luna)')
+  expect(descriptionOf(codex, ['gpt-6.1-sol', 'gpt-6-astra'], CODEX)).toContain('Named models from the model file: review (astra).')
+})
+
+test('a run naming a name whose model the harness no longer lists says so and points at /fleet:models', () => {
+  const refused = modelOf(pi, 'fast', ['google/gemini-2.5-pro'], PI)
+  expect(refused).toEqual({
+    error:
+      "pi does not list google/gemini-2.5-flash, the model the name fast gives in ~/.claude/agent-fleet/models.json, so this message did not run. Run /fleet:models to compare the file with pi's list, or name another model.",
+  })
+  expect(modelOf(pi, 'deep', ['google/gemini-2.5-pro'], PI)).toEqual({ model: 'google/gemini-2.5-pro', thinking: 'high' })
+})
+
+test('a first message whose file default names a retired model runs nothing and says why', async ($, on) => {
+  const spawns: Spawn[] = []
+  const store = arrange(on, spawns, split(lines))
+  store.seed('a1', { harness: 'pi' })
+  on('store.get', { key: 'models.pi' }, () => ({ value: ['google/gemini-2.5-pro'] }))
+  await withFile($, on, FILE)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result } = await run($)
+  expect(spawns).toHaveLength(0)
+  expect(result.answer).toContain('pi does not list google/gemini-2.5-flash')
+  expect(result.answer).toContain('/fleet:models')
+})
+
 // The model file as session start reads it, from the test HOME.
 async function withFile($: Parameters<TestBody>[0], on: On, file: unknown, logged: string[] = []) {
   onRead(on, (path) => (path === `/home/u/${MODEL_FILE}` ? { value: JSON.stringify(file) } : undefined))
