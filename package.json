@@ -11,6 +11,7 @@
     "test:relay": "node --test relay/test/*.test.mjs",
     "test:mcp": "node --test mcp/test/*.test.*",
     "test:scripts": "node --test scripts/test/*.test.mjs",
+    "test:pi-extension": "node --test pi-extension/test/*.test.mts",
     "bump-version": "node scripts/bump-version.mjs",
     "check-version": "node scripts/bump-version.mjs --check"
   },

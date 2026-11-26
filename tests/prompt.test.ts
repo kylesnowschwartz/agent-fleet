@@ -428,4 +428,14 @@ test('a refused model is matched to the offered ones that share its name parts, 
 test("a tools line takes only the harness's own values", () => {
   expect(promptOf('tools: write\ngo', codex)).toEqual({ prompt: 'go', tools: 'write' })
   expect(promptOf('tools: edit\ngo', codex).error).toContain('read, write')
+  expect(promptOf('tools: research\ngo', pi)).toEqual({ prompt: 'go', tools: 'research' })
+})
+
+test('codex refuses tools: research with its own values, and runs nothing', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines))
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: research\ngo' })
+  const { result } = await run($)
+  expect(spawns).toHaveLength(0)
+  expect(result.answer).toStartWith('Invalid codex prompt line "tools: research": tools must be one of read, write; got "research".')
 })

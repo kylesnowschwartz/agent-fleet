@@ -1,7 +1,7 @@
 import type { EngineInterface, StreamHook, Timer, TurnStepChunk, TurnStepResult } from 'claude-code'
 import type { Choice } from '../types'
 import { endJob, type Job, type Mark, pump } from './acp/steps'
-import { type Adapter, type Mode, readOnlyTools } from './adapter'
+import { type Adapter, isReadOnly, type Mode, readOnlyTools } from './adapter'
 import { childRun } from './children'
 import { deliver, HANDBACK_TOOL, handbackAsked, respond, textChunks } from './handback'
 import { relayReady } from './install'
@@ -266,7 +266,7 @@ async function begin(
     : 'To run it anyway, start a new agent with `tools: write`, outside plan mode; or ask a harness that can enforce read-only.'
   // Plan mode is read-only whatever tools line the prompt carries.
   const chosen: Choice = mode === 'plan' ? { ...merged, tools: readOnlyTools(adapter) } : merged
-  const unsafe = chosen.tools === 'read' ? adapter.unsafeReadOnly : undefined
+  const unsafe = isReadOnly(chosen.tools) ? adapter.unsafeReadOnly : undefined
   const ownHome = unsafe?.own ? (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) : undefined
   const own = ownHome ? (await $.fs.stat(`${ownHome}/${unsafe?.folder}`, { resolve: true }).catch(() => undefined))?.realPath : undefined
   const found = unsafe ? await foundAbove($, unsafe.folder, unsafe.harmless, own) : undefined
@@ -277,12 +277,12 @@ async function begin(
         : `${adapter.name} cannot run read-only here: ${unsafe.why} (${found}). ${anyway}`
     return refused
   }
-  const guard = chosen.tools === 'read' ? await readOnlyGuard($, adapter) : undefined
+  const guard = isReadOnly(chosen.tools) ? await readOnlyGuard($, adapter) : undefined
   if (typeof guard === 'string') {
     const refused = `${adapter.name} cannot run read-only here: ${guard}. ${anyway}`
     return refused
   }
-  const prompt = notedPrompt(adapter, asked.prompt, record.session === undefined, chosen.tools === 'read')
+  const prompt = notedPrompt(adapter, asked.prompt, record.session === undefined, isReadOnly(chosen.tools))
   const ready = await relayReady(w, $, adapter, w.latest.has(adapter.name))
   if (typeof ready === 'string') return ready
   // Only this run's answer may answer a later step that runs nothing: an aborted run leaves none.

@@ -4,7 +4,7 @@
 // The argv and parsers come from hooks/adapters, which Node runs as TypeScript once their
 // extensionless imports resolve to .ts files.
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -86,6 +86,20 @@ const probes = {
         type = JSON.parse(r.stdout.trim().split('\n')[0] ?? '').type
       } catch {}
       return type === 'session' ? undefined : 'its JSON output does not open with the session line fleet reads'
+    }],
+    // The research run's own argv, with one more extension that prints the tools pi gives the model and exits.
+    ['`tools: research` gives pi exactly read, grep, find, ls and web_fetch', () => {
+      const shown = join(home, 'active-tools.ts')
+      writeFileSync(
+        shown,
+        "export default (pi) => pi.on('session_start', () => { console.error('ACTIVE=' + JSON.stringify(pi.getActiveTools())); process.exit(0) })\n",
+      )
+      const { argv } = pi.start({ choice: { tools: 'research' }, prompt: 'hi', agentId: 'probe', root, inbox: '', mode: 'default' })
+      const r = run([...argv, '-e', shown], { input: 'hi' })
+      const active = /^ACTIVE=(.*)$/m.exec(r.stderr)?.[1]
+      if (active === undefined) return `pi did not report its tools (${exited(r)})`
+      const want = JSON.stringify(['read', 'grep', 'find', 'ls', 'web_fetch'])
+      return JSON.stringify(JSON.parse(active).sort()) === JSON.stringify(JSON.parse(want).sort()) ? undefined : `pi gave ${active}`
     }],
   ],
 }

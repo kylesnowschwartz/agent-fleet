@@ -14,10 +14,12 @@ A fleet agent runs another coding harness, such as the Codex CLI or pi, as a Cla
 | Models | OpenAI's, by tier word or id | Any provider pi has a credential for, by a name from the person's model file or by id |
 | Writable run | Edits inside Codex's sandbox and asks before going past it | Edits and runs commands as the person, with no sandbox and no questions |
 | Read-only run | Runs commands in a read-only sandbox | Has only read, grep, find and ls: no shell, so it cannot run a test or a script |
+| Web research | No research mode: `tools: research` is refused | `tools: research`: read, grep, find, ls and `web_fetch` (GET an http or https URL), no shell |
 | Commits | Commits its own work | Commits only when the brief tells it to |
 
 - A task that must run commands and change nothing goes to `fleet:codex` with `tools: read`.
-- A task that must run commands on one of pi's models needs a writable `fleet:pi` run, even when it changes nothing, such as a `gh` query. The brief says to change nothing, and to say in one line and stop if the worker has no shell.
+- Web research on one of pi's models goes to `fleet:pi` with `tools: research`. A research worker can read files and fetch URLs, so it can send file contents out in a request; keep secrets out of its folder and brief.
+- A task that must run commands on one of pi's models, such as a `gh` query, needs a writable `fleet:pi` run, even when it changes nothing. The brief says to change nothing, and to say in one line and stop if the worker has no shell.
 - A writable `fleet:pi` worker gets a brief that names every folder it may change, because nothing else limits it.
 
 ## Brief it fully
@@ -38,13 +40,13 @@ Option lines go at the very top of the prompt, one per line, before the task:
 
 ```
 model: <name, tier or model id>
-tools: read|write
+tools: read|write|research
 thinking: <level>
 ```
 
 - `model:` with a tier picks the newest listed model of that tier. With no model line, the agent runs the default tier. The agent type's description lists the tiers.
 - `model:` with a name from the person's model file picks that model and thinking level; the description lists the names, and a file default replaces the default tier.
-- `tools:` is required on an agent's first message, outside plan mode; fleet refuses a first message without it. `tools: read` makes the run read-only, for review or investigation; `tools: write` is for work that changes files. A follow-up keeps the agent's tools.
+- `tools:` is required on an agent's first message, outside plan mode; fleet refuses a first message without it. `tools: read` makes the run read-only, for review or investigation; `tools: write` is for work that changes files; `tools: research` is pi only, for reading the web without a shell. A follow-up keeps the agent's tools.
 - `thinking:` sets the reasoning effort.
 
 A prompt of only `fleet-help` lists the options without running a worker.
@@ -83,5 +85,5 @@ A prompt of only `fleet-help` lists the options without running a worker.
 
 - Codex in auto mode: the worker runs with the person's Codex permission profile, and Codex's own reviewer decides what leaves the sandbox.
 - Codex in other modes: a permission request shows as a dialog, except a plain `git add` or `git commit`.
-- Plan mode and `tools: read` are read-only.
+- Plan mode and `tools: read` are read-only; `tools: research` is read-only with web fetches, and plan mode drops the fetches.
 - pi never asks for permission: a pi worker has no dialogs, and with `tools: write` runs its tools as the person, with no sandbox.

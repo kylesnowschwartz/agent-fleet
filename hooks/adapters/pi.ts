@@ -36,13 +36,18 @@ const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as 
 // a project the person once trusted would otherwise load its extensions, which are code; -e extensions
 // such as the inbox still load. --no-mcp: a tool list keeps MCP tools unless it names them.
 const READ_ONLY = ['--tools', 'read,grep,find,ls', '-na', '--no-mcp']
+// A research run is a read-only run with one more tool, web_fetch, from fleet's own extension, which only
+// this mode loads: no shell, no edit or write, nothing written to disk by the fetch.
+export const WEB_FETCH = 'web_fetch'
+const RESEARCH = ['--tools', `read,grep,find,ls,${WEB_FETCH}`, '-na', '--no-mcp']
 
 // The flags that pick the run's session, model and tools.
-const runFlags = (choice: Choice, agentId: string) => [
+const runFlags = (choice: Choice, agentId: string, root: string) => [
   '--session-id',
   `pi-${agentId}`,
   ...(choice.model ? ['--model', choice.model] : []),
   ...(choice.tools === 'read' ? READ_ONLY : []),
+  ...(choice.tools === 'research' ? ['-e', `${root}/pi-extension/web-fetch.ts`, ...RESEARCH] : []),
 ]
 
 function parse(line: string): Record<string, unknown> | undefined {
@@ -66,6 +71,7 @@ const KINDS: Record<string, string> = {
   grep: 'search',
   find: 'search',
   ls: 'search',
+  [WEB_FETCH]: 'fetch',
 }
 
 function titleOf(tool: string, args: Record<string, unknown>): string {
@@ -84,6 +90,8 @@ function titleOf(tool: string, args: Record<string, unknown>): string {
       return [tool, text(args.pattern), path].filter(Boolean).join(' ')
     case 'ls':
       return ['ls', path].filter(Boolean).join(' ')
+    case WEB_FETCH:
+      return `Fetch ${text(args.url)}`
     default:
       return `${tool}: ${JSON.stringify(args)}`
   }
@@ -134,6 +142,7 @@ export const pi = {
   tools: {
     read: 'pi has only read, grep, find and ls: it cannot edit files or run commands.',
     write: 'pi has its default tools (read, bash, edit, write) and runs them as you, with no sandbox and no questions.',
+    research: 'pi has read, grep, find, ls and web_fetch, which GETs http and https URLs: no shell, and it cannot edit files.',
   },
   thinking: THINKING,
   // pi's own command, with the inbox extension: nothing to install.
@@ -146,7 +155,7 @@ export const pi = {
       'json',
       '-e',
       `${root}/pi-extension/inbox.ts`,
-      ...runFlags(choice, agentId),
+      ...runFlags(choice, agentId, root),
       ...(choice.thinking ? ['--thinking', choice.thinking] : []),
     ],
     env: { PI_INBOX: inbox ?? '' },

@@ -32,7 +32,7 @@ Ask in plain language: "Have codex review src/api". Lines at the top of the prom
 | `thinking: <level>` | Reasoning effort, `minimal` to `persistent`; an unknown level is refused |
 | `fleet-help` | Lists the options instead of running Codex |
 
-For pi, a model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`; pi has no tiers, and with no model line pi runs the model file's default, else its own default. `thinking:` takes `off` to `max`.
+For pi, `tools:` also takes `research`: the read-only tools plus `web_fetch`, which GETs an http or https URL and returns its text, with no shell and no edits. Codex refuses `tools: research`. A model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`; pi has no tiers, and with no model line pi runs the model file's default, else its own default. `thinking:` takes `off` to `max`.
 
 A message to a running agent reaches Codex or pi at its next step; a message starting `interrupt:` stops the current step first. An answer ends with the model the harness reports, or `model not reported`.
 
@@ -51,6 +51,7 @@ The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and ch
 - Codex loads your own `~/.codex` config and instructions files.
 - **pi never asks for permission**, in any mode: there are no dialogs for a pi agent. With `tools: write` it has pi's default tools (read, bash, edit, write) and runs them as you, with no sandbox; a project's `.pi` resources load only where you have trusted the project in pi.
 - **pi read-only** (plan mode, or `tools: read`): pi gets only its `read`, `grep`, `find` and `ls` tools, no MCP servers, and none of the project's `.pi` resources. Your own pi extensions still load.
+- **pi research** (`tools: research`): the read-only run plus fleet's own `web_fetch` tool from `pi-extension/web-fetch.ts`, which only this mode loads. It fetches with GET only, http and https only, refuses local and private addresses by name or literal IP (a public name that resolves to a private address is not caught), stops after 20 seconds, reads at most 2 MB, turns HTML into plain text, returns at most 60,000 characters, and writes nothing to disk. A research worker can read files and fetch URLs, so it can send file contents out in a request. Plan mode runs a research request read-only, without `web_fetch`.
 
 ## Settings
 
@@ -116,11 +117,12 @@ pnpm test        # claude plugin test . ; give it a throwaway HOME
 pnpm test:relay  # the relay against a fake ACP agent, and each harness's agent file
 pnpm test:mcp    # the step server
 pnpm test:scripts  # the model file check against recorded list output
+pnpm test:pi-extension  # the research run's web_fetch tool, against a fake fetch
 pnpm types:check   # the typings match the installed claude
 node scripts/contacts-check.mjs   # the installed codex and pi still answer as fleet reads them
 ```
 
-`scripts/contacts-check.mjs` probes each point where fleet relies on another party's format: `codex debug models`, `codex mcp list --json --disable plugins`, `codex app-server`, `pi --list-models`, every flag fleet passes to `pi -p --mode json` with the session line and the missing-credential line it prints, and a pi major version matching the one in `package.json`. It runs in an empty home with a cleared environment, needs no login and makes no model call, and takes the argv and parsers from `hooks/adapters/`. It prints one line per failed contact point and exits 1. Run it with `node`, not through pnpm: pnpm puts the type-only pi in `node_modules/.bin` ahead of the installed one.
+`scripts/contacts-check.mjs` probes each point where fleet relies on another party's format: `codex debug models`, `codex mcp list --json --disable plugins`, `codex app-server`, `pi --list-models`, every flag fleet passes to `pi -p --mode json` with the session line and the missing-credential line it prints, the exact tool list a `tools: research` run gives pi, and a pi major version matching the one in `package.json`. It runs in an empty home with a cleared environment, needs no login and makes no model call, and takes the argv and parsers from `hooks/adapters/`. It prints one line per failed contact point and exits 1. Run it with `node`, not through pnpm: pnpm puts the type-only pi in `node_modules/.bin` ahead of the installed one.
 
 `.github/workflows/contacts.yml` runs daily and by hand from the Actions tab. It installs the newest Claude Code, Codex CLI and pi, prints their versions, then runs the contact check and every test suite but `typecheck`, which needs the typings only an interactive session writes. It uses no secrets; GitHub's own notification reports a failed run.
 
