@@ -42,12 +42,21 @@ Option lines go at the very top of the prompt, one per line, before the task:
 model: <name, tier or model id>
 tools: read|write|research
 thinking: <level>
+brief: <absolute path>
 ```
 
 - `model:` with a tier picks the newest listed model of that tier. With no model line, the agent runs the default tier. The agent type's description lists the tiers.
 - `model:` with a name from the person's model file picks that model and thinking level; the description lists the names, and a file default replaces the default tier.
 - `tools:` is required on an agent's first message, outside plan mode; fleet refuses a first message without it. `tools: read` makes the run read-only, for review or investigation; `tools: write` is for work that changes files; `tools: research` is pi only, for reading the web without a shell. A follow-up keeps the agent's tools.
 - `thinking:` sets the reasoning effort.
+
+- `brief:` names an absolute path, with no spaces, to a text file of at most 65,536 bytes. Its text goes before that message's task, for that message only. Use it to fan one shared brief out to several workers: write the brief once, then send each worker only its own part:
+
+```
+tools: write
+brief: /path/to/repo/.agent-history/fanout/brief.md
+Your slice: the parser in src/parse.ts.
+```
 
 A prompt of only `fleet-help` lists the options without running a worker.
 

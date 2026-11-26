@@ -47,6 +47,10 @@ export const onRead = (on: TestOn, read: Read) => void otherReads.set(on, read)
 // Answers the pin file; every other path goes to onRead's reader, else to the next hook.
 export const pinRead = (on: TestOn) =>
   on('fs.read', (_, e, next) => (e.path.endsWith(PIN_PATH) ? { value: PIN_FILE } : (otherReads.get(on)?.(e.path) ?? next(e))))
+type Stat = (path: string) => { value: { kind: 'file' | 'dir'; size: number; mtimeMs: number; isLink: boolean } } | undefined
+const otherStats = new WeakMap<object, Stat>()
+// A test's own stats, beside the ones bottom() answers; a path it gives no answer for goes to the next hook.
+export const onStat = (on: TestOn, stat: Stat) => void otherStats.set(on, stat)
 export const SID = 'codex-s1'
 // The relay's lines for a codex session's text, as relay/relay.mjs writes them.
 export const say = (messageId: string, text: string) => ({
@@ -115,7 +119,7 @@ export function bottom(on: TestOn, writes?: Write[] | 'reject', env: Record<stri
   on('fs.stat', (_, e, next) => {
     if (e.path === ENTRY) return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
     if (e.path.endsWith('/.codex')) throw new Error('ENOENT')
-    return next(e)
+    return otherStats.get(on)?.(e.path) ?? next(e)
   })
   pinRead(on)
   // The record a1's spawn left: an agent with none would run read-only, its mode unknown.

@@ -6,7 +6,7 @@ import { childRun } from './children'
 import { deliver, HANDBACK_TOOL, handbackAsked, respond, textChunks } from './handback'
 import { relayReady } from './install'
 import { cachedModels } from './models'
-import { defaultModel, helpOf, modelOf, promptOf, toolsMissing } from './prompt'
+import { BRIEF_BYTES, defaultModel, helpOf, modelOf, promptOf, toolsMissing } from './prompt'
 import { type AgentRecord, recordOf, updateRecord } from './record'
 import { cutOff, type RunResult, run } from './run'
 import { openInbox } from './steer'
@@ -215,6 +215,18 @@ async function* refuse(
   return yield* respond(e, textChunks(refused), refused)
 }
 
+// A brief line's file as text, for this message only, or why it cannot be used.
+async function briefOf($: Engine, adapter: Adapter, path: string): Promise<{ text: string } | { error: string }> {
+  const bad = (why: string) => ({ error: `Invalid ${adapter.name} prompt line ${JSON.stringify(`brief: ${path}`)}: ${why}` })
+  const found = await $.fs.stat(path).catch(() => undefined)
+  if (found === undefined) return bad('no file is there.')
+  if (found.kind !== 'file') return bad('it is not a file.')
+  if (found.size > BRIEF_BYTES) return bad(`it is ${found.size} bytes; a brief is at most ${BRIEF_BYTES}.`)
+  const text = await $.fs.read(path).catch(() => undefined)
+  if (text === undefined) return bad('it could not be read.')
+  return { text: text.trim() }
+}
+
 // Everything before the run: a refusal, answered at once by turnStep; otherwise the run as a job.
 async function begin(
   w: World,
@@ -239,6 +251,9 @@ async function begin(
   const mode = record.mode as Mode
   if (record.session === undefined && asked.tools === undefined && held?.tools === undefined && mode !== 'plan')
     return `${toolsMissing(adapter)}\n\n${helpOf(adapter, await cachedModels($, adapter), w.named.get(adapter.name))}`
+  const brief = asked.brief === undefined ? undefined : await briefOf($, adapter, asked.brief)
+  if (brief && 'error' in brief) return `${brief.error}\n\n${helpOf(adapter, await cachedModels($, adapter), w.named.get(adapter.name))}`
+  const task = brief?.text ? (asked.prompt ? `${brief.text}\n\n${asked.prompt}` : brief.text) : asked.prompt
   // A first message with no model line runs the model file's default, else the default tier, never an
   // older model a config pins; a follow-up keeps its agent's model. None leaves the harness's own default.
   const first = record.session === undefined && held?.model === undefined
@@ -282,7 +297,7 @@ async function begin(
     const refused = `${adapter.name} cannot run read-only here: ${guard}. ${anyway}`
     return refused
   }
-  const prompt = notedPrompt(adapter, asked.prompt, record.session === undefined, isReadOnly(chosen.tools))
+  const prompt = notedPrompt(adapter, task, record.session === undefined, isReadOnly(chosen.tools))
   const ready = await relayReady(w, $, adapter, w.latest.has(adapter.name))
   if (typeof ready === 'string') return ready
   // Only this run's answer may answer a later step that runs nothing: an aborted run leaves none.

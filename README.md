@@ -30,6 +30,7 @@ Ask in plain language: "Have codex review src/api". Lines at the top of the prom
 | `tools: read` | Read-only, whatever the permission mode |
 | `tools: write` | Codex edits in its workspace sandbox and asks before going past it |
 | `thinking: <level>` | Reasoning effort, `minimal` to `persistent`; an unknown level is refused |
+| `brief: <path>` | Puts the text of that file before this message's task, for this message only; not kept for follow-ups. The path is absolute with no spaces (it cannot be quoted), and the file is at most 65,536 bytes; a relative, missing, unreadable or larger file is refused |
 | `fleet-help` | Lists the options instead of running Codex |
 
 For pi, `tools:` also takes `research`: the read-only tools plus `web_fetch`, which GETs an http or https URL and returns its text, with no shell and no edits. Codex refuses `tools: research`. A model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`; pi has no tiers, and with no model line pi runs the model file's default, else its own default. `thinking:` takes `off` to `max`.

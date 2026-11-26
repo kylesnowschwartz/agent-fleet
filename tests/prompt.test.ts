@@ -2,7 +2,7 @@ import { expect, mock, type TestBody, test } from 'claude-code/testing'
 
 import { codex } from '../hooks/adapters/codex'
 import { pi } from '../hooks/adapters/pi'
-import { DELEGATE_SKILL, descriptionOf, helpOf, nearestModels, promptOf, toolsMissing } from '../hooks/prompt'
+import { BRIEF_BYTES, DELEGATE_SKILL, descriptionOf, helpOf, nearestModels, promptOf, toolsMissing } from '../hooks/prompt'
 import { unwrapped } from '../hooks/register'
 import {
   agentStore,
@@ -12,6 +12,8 @@ import {
   expectCodexSpawn,
   lines,
   NODE,
+  onRead,
+  onStat,
   pinRead,
   ROOT,
   run,
@@ -438,4 +440,67 @@ test('codex refuses tools: research with its own values, and runs nothing', asyn
   const { result } = await run($)
   expect(spawns).toHaveLength(0)
   expect(result.answer).toStartWith('Invalid codex prompt line "tools: research": tools must be one of read, write; got "research".')
+})
+
+// A brief file at /briefs/shared.md, and the sizes and kinds other paths report.
+function briefFiles(on: TestOn, files: Record<string, { text?: string; size?: number; kind?: 'file' | 'dir' }>) {
+  onStat(on, (path) => {
+    if (path === '/briefs/missing.md') throw new Error('ENOENT')
+    const file = files[path]
+    if (file === undefined) return undefined
+    return { value: { kind: file.kind ?? 'file', size: file.size ?? file.text?.length ?? 0, mtimeMs: 0, isLink: false } }
+  })
+  onRead(on, (path) => {
+    const text = files[path]?.text
+    return text === undefined ? undefined : { value: text }
+  })
+}
+
+test('a brief line is parsed as an absolute path, and refused when relative or holding a space', () => {
+  expect(promptOf('tools: read\nbrief: /briefs/shared.md\nreview a.ts', codex)).toEqual({
+    prompt: 'review a.ts',
+    tools: 'read',
+    brief: '/briefs/shared.md',
+  })
+  expect(promptOf('codex-brief: /b.md\ngo', codex).brief).toBe('/b.md')
+  expect(promptOf('brief: briefs/shared.md\ngo', codex).error).toBe(
+    'Invalid codex prompt line "brief: briefs/shared.md": brief must be an absolute path, starting with /.',
+  )
+  expect(promptOf('brief: /my briefs/a.md\ngo', codex).error).toContain('expected one absolute path with no spaces.')
+})
+
+test("a brief file's text goes before the message's task, for that message only", async ($, on) => {
+  const spawns: Spawn[] = []
+  const store = arrange(on, spawns, split(lines))
+  briefFiles(on, { '/briefs/shared.md': { text: 'Shared context.\nRules.\n' } })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'brief: /briefs/shared.md\nreview a.ts' })
+  await run($)
+  expect(taskOf(spawns[0]?.input)).toBe('Shared context.\nRules.\n\nreview a.ts')
+  expect(store.record('a1')?.choice).toEqual({ tools: 'write' })
+  await $.turn.start({ turnId: 't2', agentId: 'a1', text: 'and b.ts' })
+  await run($, { ...STEP, turnId: 't2', messageCount: 2 })
+  expect(taskOf(spawns[1]?.input)).toBe('and b.ts')
+})
+
+test('a brief line naming a missing, oversized or unreadable file, or a folder, is refused with the help and runs nothing', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines))
+  briefFiles(on, {
+    '/briefs/big.md': { size: BRIEF_BYTES + 1 },
+    '/briefs/locked.md': { size: 3 },
+    '/briefs': { kind: 'dir' },
+  })
+  const cases: [string, string][] = [
+    ['/briefs/missing.md', 'no file is there.'],
+    ['/briefs/big.md', `it is ${BRIEF_BYTES + 1} bytes; a brief is at most ${BRIEF_BYTES}.`],
+    ['/briefs/locked.md', 'it could not be read.'],
+    ['/briefs', 'it is not a file.'],
+  ]
+  for (const [index, [path, why]] of cases.entries()) {
+    const turnId = `t${index + 1}`
+    await $.turn.start({ turnId, agentId: 'a1', text: `brief: ${path}\ngo` })
+    const { result } = await run($, { ...STEP, turnId })
+    expect(result.answer).toBe(`Invalid codex prompt line "brief: ${path}": ${why}\n\n${HELP}`)
+  }
+  expect(spawns).toHaveLength(0)
 })

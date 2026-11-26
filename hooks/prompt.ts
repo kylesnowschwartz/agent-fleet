@@ -3,9 +3,15 @@ import type { NamedModels } from './model-file'
 import { retiredIds } from './retired'
 
 // A model never starts with '-': passed as its own argument, it would read as a flag.
-const VALUE = { model: /^[A-Za-z0-9_.:/*~@+][A-Za-z0-9_.:/*~@+-]*$/, tools: /^[A-Za-z0-9_*+,:.-]+$/, thinking: /^\S+$/ }
+// A brief is a path with no whitespace: it is not quoted.
+const VALUE = {
+  model: /^[A-Za-z0-9_.:/*~@+][A-Za-z0-9_.:/*~@+-]*$/,
+  tools: /^[A-Za-z0-9_*+,:.-]+$/,
+  thinking: /^\S+$/,
+  brief: /^\S+$/,
+}
 type PromptKey = keyof typeof VALUE
-const NEUTRAL_LINE = /^(model|tools|thinking):[ \t]*(.*?)[ \t]*$/
+const NEUTRAL_LINE = /^(model|tools|thinking|brief):[ \t]*(.*?)[ \t]*$/
 const ALIAS_LINE = /^([A-Za-z]+)-([A-Za-z]+):[ \t]*(.*?)[ \t]*$/
 const HELP_LINE = /^([A-Za-z]+)-help[ \t]*$/i
 
@@ -14,6 +20,7 @@ export type PromptSpec = {
   model?: string
   tools?: string
   thinking?: string
+  brief?: string // an absolute path whose text goes before this message's prompt; never kept for follow-ups
   help?: boolean
   error?: string
 }
@@ -63,6 +70,9 @@ export function defaultModel(adapter: TierAdapter, models: readonly string[]): s
   return tier === undefined ? undefined : models.find((id) => tiers?.belongs(id, tier))
 }
 
+// The largest brief file a brief line may name, in bytes.
+export const BRIEF_BYTES = 65_536
+
 // A harness may list hundreds: the help names the first, and the harness's own command finds the rest.
 const LISTED = 30
 
@@ -98,9 +108,10 @@ export function promptOf(text: string, adapter: PromptAdapter): PromptSpec {
     const bad = (why: string) => ({ prompt: text, error: `Invalid ${adapter.name} prompt line ${JSON.stringify(line)}: ${why}` })
     if (!(key in VALUE))
       return bad(
-        `unknown key; known keys are model, tools and thinking (or ${adapter.name}-model, ${adapter.name}-tools and ${adapter.name}-thinking).`,
+        `unknown key; known keys are model, tools, thinking and brief (or ${adapter.name}-model, ${adapter.name}-tools, ${adapter.name}-thinking and ${adapter.name}-brief).`,
       )
-    if (!VALUE[key as PromptKey].test(value)) return bad('expected one whitespace-free value.')
+    if (!VALUE[key as PromptKey].test(value))
+      return bad(key === 'brief' ? 'expected one absolute path with no spaces.' : 'expected one whitespace-free value.')
     if (key === 'thinking') {
       if (adapter.thinking.length === 0) return bad(`${label} is not supported: ${adapter.name} takes no thinking level.`)
       if (!adapter.thinking.includes(value))
@@ -110,6 +121,9 @@ export function promptOf(text: string, adapter: PromptAdapter): PromptSpec {
       if (!toolModes(adapter).includes(value))
         return bad(`${label} must be one of ${toolModes(adapter).join(', ')}; got ${JSON.stringify(value)}.`)
       asked.tools ??= value
+    } else if (key === 'brief') {
+      if (!value.startsWith('/')) return bad(`${label} must be an absolute path, starting with /.`)
+      asked.brief ??= value
     } else {
       asked.model ??= value
     }
@@ -143,6 +157,9 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[], named?: 
   if (adapter.thinking.length > 0)
     lines.push(`thinking: <level>   passed to ${name} as its thinking level: ${adapter.thinking.join(', ')}.`)
   else lines.push(`thinking:           refused: ${name} takes no thinking level.`)
+  lines.push(
+    `brief: <path>       an absolute path, with no spaces, to a text file of at most ${BRIEF_BYTES} bytes, put before this message's task; it does not carry over to follow-ups.`,
+  )
   const tier = adapter.tiers?.default
   const fileDefault = named?.default ? `the model file's default, ${named.default}, then ` : ''
   lines.push(
