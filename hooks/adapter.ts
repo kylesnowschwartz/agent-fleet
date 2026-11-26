@@ -72,10 +72,6 @@ export type Adapter = {
 export type PromptAdapter = Pick<Adapter, 'name' | 'thinking' | 'tools'>
 
 export const toolModes = (adapter: Pick<Adapter, 'tools'>): string[] => Object.keys(adapter.tools)
-// Modes that edit no file and run no command; research also fetches URLs. The safety rules of a read-only
-// run (its guard, its refusals, its worker note) hold for each.
-export const READ_ONLY_MODES: readonly string[] = ['read', 'research']
-export const isReadOnly = (tools: string | undefined): boolean => tools !== undefined && READ_ONLY_MODES.includes(tools)
 // The read-only mode, which plan mode forces.
 export const readOnlyTools = (adapter: Pick<Adapter, 'tools'>): string => toolModes(adapter)[0] ?? 'read'
 export type TierAdapter = Pick<Adapter, 'name' | 'tiers'>

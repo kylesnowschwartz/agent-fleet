@@ -1,6 +1,6 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 import { pi } from '../../hooks/adapters/pi'
-import { arrange, ROOT, run, runTurn, type Spawn, STEP, split } from '../helpers'
+import { arrange, ROOT, run, runTurn, type Spawn, split } from '../helpers'
 
 type TestOn = Parameters<TestBody>[1]
 
@@ -55,7 +55,7 @@ const CAPTURED = [
 const INBOX = '/home/u/.claude/agent-fleet/inbox/pi-a1.jsonl'
 const EXTENSION = ['-e', `${ROOT}/pi-extension/inbox.ts`]
 const SESSION = ['--session-id', 'pi-a1']
-const READ_ONLY = ['--tools', 'read,grep,find,ls', '-na', '-ne', '--no-mcp']
+const READ_ONLY = ['--tools', 'read,grep,find,ls', '-na', '--no-mcp']
 const ANSWER = [
   { type: 'session', version: 3, id: 'pi-a1', cwd: CWD },
   { type: 'message_start', message: { role: 'assistant', provider: 'google', model: 'gemini-2.5-flash' } },
@@ -119,42 +119,6 @@ test('the session registers an agent type for each harness on PATH', async ($, o
   })
   await $.session.start({ cwd: '/', surface: null, isInteractive: false })
   expect(seen).toEqual(['pi'])
-})
-
-test("a research run gets the reading tools and web_fetch from fleet's own extension, and no shell", async ($, on) => {
-  const spawns: Spawn[] = []
-  arrangePi(on, spawns)
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: research\ngo' })
-  await run($)
-  const research = ['-e', `${ROOT}/pi-extension/web-fetch.ts`, '--tools', 'read,grep,find,ls,web_fetch', '-na', '-ne', '--no-mcp']
-  expect(spawns[0]?.argv).toEqual(['pi', '-p', '--mode', 'json', ...EXTENSION, ...SESSION, ...research])
-  expect(spawns[0]?.argv.join(' ')).not.toContain('bash')
-})
-
-test('only a research run loads the web_fetch extension', async ($, on) => {
-  const spawns: Spawn[] = []
-  arrangePi(on, spawns)
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: read\ngo' })
-  await run($)
-  await $.turn.start({ turnId: 't2', agentId: 'a1', text: 'tools: write\ngo' })
-  await run($, { ...STEP, turnId: 't2', messageCount: 2 })
-  for (const spawn of spawns) expect(spawn.argv.join(' ')).not.toContain('web-fetch')
-  expect(spawns).toHaveLength(2)
-})
-
-test('plan mode runs a research request read-only, without web_fetch', async ($, on) => {
-  const spawns: Spawn[] = []
-  arrangePi(on, spawns, 'plan')
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: research\ngo' })
-  await run($)
-  expect(spawns[0]?.argv.slice(-READ_ONLY.length)).toEqual(READ_ONLY)
-})
-
-test('a web_fetch call is a fetch row titled with its URL', () => {
-  const parse = pi.events()
-  expect(
-    parse(JSON.stringify({ type: 'tool_execution_start', toolCallId: 'f', toolName: 'web_fetch', args: { url: 'https://example.com/a' } })),
-  ).toEqual([{ k: 'call', id: 'f', kind: 'fetch', title: 'Fetch https://example.com/a' }])
 })
 
 test('pi needs a current Node too, for the step server, and says so instead of running', async ($, on) => {

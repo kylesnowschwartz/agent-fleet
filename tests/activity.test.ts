@@ -46,22 +46,19 @@ const events = [
   { type: 'tool_execution_end', toolCallId: 'b1', toolName: 'bash', result: { content: [] }, isError: true },
   { type: 'tool_execution_start', toolCallId: 'r1', toolName: 'read', args: { path: 'README.md' } },
   { type: 'tool_execution_end', toolCallId: 'r1', toolName: 'read', result: { content: [] }, isError: false },
-  { type: 'tool_execution_start', toolCallId: 'f1', toolName: 'web_fetch', args: { url: 'https://example.com' } },
-  { type: 'tool_execution_end', toolCallId: 'f1', toolName: 'web_fetch', result: { content: [] }, isError: false },
   { type: 'message_start', message: { role: 'assistant', provider: 'google', model: 'flash' } },
   { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'done' } },
   { type: 'message_end', message: { role: 'assistant', usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } } },
 ]
 
-test("a pi run's hand-back ends with what it changed, ran and fetched, before the signature, and the record keeps it", async ($, on) => {
+test("a pi run's hand-back ends with what it changed and ran, before the signature, and the record keeps it", async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, [{ stream: 'stdout', text: `${events.map((e) => JSON.stringify(e)).join('\n')}\n` }])
   store.seed('a1', { harness: 'pi' })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await runTurn($)
   expect(taskOf(spawns[0]?.input)).toBe('go')
-  const expected =
-    'done\n\nWorker activity: changed 2 files (a.ts, notes.md); ran 1 command (pnpm test); fetched 1 URL.\n\n— answered by pi, google/flash'
+  const expected = 'done\n\nWorker activity: changed 2 files (a.ts, notes.md); ran 1 command (pnpm test).\n\n— answered by pi, google/flash'
   expect(result.answer).toBe(expected)
   expect(store.record('a1')?.report).toBe(expected)
 })

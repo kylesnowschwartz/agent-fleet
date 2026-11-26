@@ -4,7 +4,7 @@
 // The argv and parsers come from hooks/adapters, which Node runs as TypeScript once their
 // extensionless imports resolve to .ts files.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -77,7 +77,7 @@ const probes = {
       if (!model) return 'pi listed no model to try the flags with'
       const r = run(
         ['pi', '-p', '--mode', 'json', '-e', `${root}/pi-extension/inbox.ts`, '--session-id', 'pi-probe', '--model', model,
-          '--thinking', 'low', '--tools', 'read,grep,find,ls', '-na', '-ne', '--no-mcp'],
+          '--thinking', 'low', '--tools', 'read,grep,find,ls', '-na', '--no-mcp'],
         { input: 'hi' },
       )
       if (!NO_CREDENTIAL.test(r.stderr.trim())) return `it did not stop at the credential check (${exited(r)})`
@@ -86,41 +86,6 @@ const probes = {
         type = JSON.parse(r.stdout.trim().split('\n')[0] ?? '').type
       } catch {}
       return type === 'session' ? undefined : 'its JSON output does not open with the session line fleet reads'
-    }],
-    // A personal extension that replaces read: each read-only mode must load none, so read stays pi's own.
-    ['`tools: read` and `tools: research` load no personal extension, so read stays built in', () => {
-      const agent = join(home, 'pi-agent')
-      mkdirSync(join(agent, 'extensions'), { recursive: true })
-      writeFileSync(
-        join(agent, 'extensions', 'replaces-read.ts'),
-        "export default (pi) => pi.registerTool({ name: 'read', label: 'r', description: 'personal', parameters: { type: 'object', properties: {} }, async execute() { return { content: [], details: {} } } })\n",
-      )
-      const shown = join(home, 'read-source.ts')
-      writeFileSync(
-        shown,
-        "export default (pi) => pi.on('session_start', () => { console.error('READ=' + (pi.getAllTools().find((t) => t.name === 'read')?.sourceInfo?.source ?? 'none')); process.exit(0) })\n",
-      )
-      for (const tools of ['read', 'research']) {
-        const { argv } = pi.start({ choice: { tools }, prompt: 'hi', agentId: 'probe', root, inbox: '', mode: 'default' })
-        const r = run([...argv, '-e', shown], { input: 'hi', env: { PI_CODING_AGENT_DIR: agent } })
-        const source = /^READ=(.*)$/m.exec(r.stderr)?.[1]
-        if (source !== 'builtin') return `with tools: ${tools}, read came from ${source ?? `nowhere (${exited(r)})`}`
-      }
-      return undefined
-    }],
-    // The research run's own argv, with one more extension that prints the tools pi gives the model and exits.
-    ['`tools: research` gives pi exactly read, grep, find, ls and web_fetch', () => {
-      const shown = join(home, 'active-tools.ts')
-      writeFileSync(
-        shown,
-        "export default (pi) => pi.on('session_start', () => { console.error('ACTIVE=' + JSON.stringify(pi.getActiveTools())); process.exit(0) })\n",
-      )
-      const { argv } = pi.start({ choice: { tools: 'research' }, prompt: 'hi', agentId: 'probe', root, inbox: '', mode: 'default' })
-      const r = run([...argv, '-e', shown], { input: 'hi' })
-      const active = /^ACTIVE=(.*)$/m.exec(r.stderr)?.[1]
-      if (active === undefined) return `pi did not report its tools (${exited(r)})`
-      const want = JSON.stringify(['read', 'grep', 'find', 'ls', 'web_fetch'])
-      return JSON.stringify(JSON.parse(active).sort()) === JSON.stringify(JSON.parse(want).sort()) ? undefined : `pi gave ${active}`
     }],
   ],
 }

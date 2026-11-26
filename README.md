@@ -20,7 +20,7 @@ Restart Claude Code afterwards, so it sees `codex` and `pi` on PATH; an agent ty
 
 ## Use
 
-Ask in plain language: "Have codex review src/api". A worker with no option lines can read, edit, run commands and use the web; Codex asks before going past its sandbox. Optional lines at the top of the prompt set options, and carry over to that agent's follow-ups: `tools: read` makes a run read-only, and for pi `tools: research` gives reading tools plus a web fetch. Plan mode forces read-only for that run only.
+Ask in plain language: "Have codex review src/api". With no option lines a worker can do everything its harness allows: read and edit files and run commands. Optional lines at the top of the prompt set options, and carry over to that agent's follow-ups; `tools: read` makes a run read-only.
 
 | Line | Effect |
 | --- | --- |
@@ -28,12 +28,11 @@ Ask in plain language: "Have codex review src/api". A worker with no option line
 | `model: <model>` | The Codex model |
 | `model: <tier>` | The newest model of that tier that Codex lists: `luna` (fast), `terra` (balanced), `sol` (workhorse) or `astra` (frontier); a tier with no listed model is refused. With no model line, the first message runs the model file's default, else the newest listed `sol` model, then Codex's own default when none is listed; follow-ups keep the agent's model |
 | `tools: read` | Read-only, whatever the permission mode |
-| `tools: write` | The same as no tools line: Codex edits in its workspace sandbox and asks before going past it |
 | `thinking: <level>` | Reasoning effort, `minimal` to `persistent`; an unknown level is refused |
 | `brief: <path>` | Puts the text of that file before this message's task, for this message only; not kept for follow-ups. The path is absolute with no spaces (it cannot be quoted), and the file is at most 65,536 bytes; a relative, missing, unreadable or larger file is refused |
 | `fleet-help` | Lists the options instead of running Codex |
 
-For pi, `tools:` also takes `research`: the read-only tools plus `web_fetch`, which GETs an http or https URL and returns its text, with no shell and no edits. Codex refuses `tools: research`. A model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`; pi has no tiers, and with no model line pi runs the model file's default, else its own default. `thinking:` takes `off` to `max`.
+For pi, a model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`; pi has no tiers, and with no model line pi runs the model file's default, else its own default. `thinking:` takes `off` to `max`.
 
 A message to a running agent reaches Codex or pi at its next step; a message starting `interrupt:` stops the current step first. Before that, a `Worker activity:` line records what the run did, from its tool calls: the files it changed, the commands it ran (as the harness titles them) and how many URLs it fetched, each list capped. A run that did none of these has no such line. An answer ends with the model the harness reports, or `model not reported`.
 
@@ -42,7 +41,7 @@ The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and ch
 ## Permissions
 
 - **Read-only** (plan mode, or `tools: read`): Codex runs in its read-only sandbox with every MCP server and plugin switched off. It refuses to run in a project that has its own `.codex` folder, since Codex would load that folder's config as trusted.
-- **Writable** (no tools line, or `tools: write`): Codex works in its workspace sandbox and asks before going past it. Codex also edits outside a Git repository.
+- **Otherwise:** Codex works in its workspace sandbox and asks before going past it. Codex also edits outside a Git repository.
 - A Codex question shows in Claude Code's dialog with only a one-time allow and a deny, so no approval outlives the run. No answer, or `claude -p`, is a deny. Bypass mode approves every question; don't-ask mode denies every one.
 - Codex's sandbox keeps `.git` read-only, so it asks before each `git add` and `git commit`. In the default mode fleet allows a plain `git add` or `git commit` once without asking you, and shows it as a step. Anything else is asked: `--amend`, any option before the subcommand, shell operators or substitution, and every other git write.
 - **Auto mode:** Codex runs with a permission profile from your Codex config, by default your config's own default profile, so the approver your config names decides what leaves the sandbox. With Codex's auto review that is its reviewer, not you, including for network requests if the profile allows them; a request the reviewer denies is blocked and does not reach you. Anything Codex still hands to fleet shows in the dialog. A read-only run stays read-only. With the setting `off`, auto mode asks you as the default mode does.
@@ -50,9 +49,8 @@ The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and ch
 - When Codex starts its own subagent, fleet approves that `Agent` call without asking you.
 - fleet's code registers `fleet:codex`; `agents/codex.md` declares the same agent so tools that identify a plugin's agents by their files, such as a permission gate on `Agent` calls, can find it.
 - Codex loads your own `~/.codex` config and instructions files.
-- **pi never asks for permission**, in any mode: there are no dialogs for a pi agent. With no tools line, or `tools: write`, it has pi's default tools (read, bash, edit, write) and runs them as you, with no sandbox; a project's `.pi` resources load only where you have trusted the project in pi.
-- **pi read-only** (plan mode, or `tools: read`): pi gets only its `read`, `grep`, `find` and `ls` tools, no MCP servers, and none of the project's `.pi` resources or your own pi extensions (`-ne`), since an extension can replace a built-in tool such as `read`. Only fleet's own extensions load.
-- **pi research** (`tools: research`): the read-only run plus fleet's own `web_fetch` tool from `pi-extension/web-fetch.ts`, which only this mode loads. It fetches with GET only, http and https only, refuses a host that is, or resolves to, a loopback, private, link-local or unique-local address, follows at most 5 redirects and checks each before requesting it, stops after 20 seconds, reads at most 2 MB, turns HTML into plain text, returns at most 60,000 characters, and writes nothing to disk. A research worker can read files and fetch URLs, so it can send file contents out in a request. Plan mode runs a research request read-only, without `web_fetch`.
+- **pi never asks for permission**, in any mode: there are no dialogs for a pi agent. Outside read-only it has pi's default tools (read, bash, edit, write) and runs them as you, with no sandbox; a project's `.pi` resources load only where you have trusted the project in pi.
+- **pi read-only** (plan mode, or `tools: read`): pi gets only its `read`, `grep`, `find` and `ls` tools, no MCP servers, and none of the project's `.pi` resources. Your own pi extensions still load.
 
 ## Settings
 
@@ -94,7 +92,7 @@ A `model:` line's value is a name from the file first, then a tier word, then a 
 
 At session start, at most once a day per harness, fleet compares the file's ids with the model list it already fetches in the background, and logs one line naming each name whose id the harness no longer lists; an id on a provider the harness does not list at all (pi lists only providers it has a credential for) is not reported. It records the time in `~/.claude/agent-fleet/models-checked.json` and stays silent when a harness cannot list its models.
 
-When the harness's cached model list is not empty, the agent type's description leaves out each name whose id that list lacks, by the same rule, and a run that names one, or a first message whose file default is one, is refused with a message that names the model and points at `/fleet:models`.
+When the harness's cached model list is not empty, the agent type's description leaves out each name whose id that list lacks, by the same rule. A run that names one still goes to the harness.
 
 `/fleet:models` runs `node scripts/models-check.mjs`, shows the differences, and edits the model file only for the changes you choose. The script alone changes no file. For each harness in the model file whose CLI is on PATH, it runs the harness's model list command (`pi --list-models`, `codex debug models`) and reports:
 
@@ -120,12 +118,11 @@ pnpm test        # claude plugin test . ; give it a throwaway HOME
 pnpm test:relay  # the relay against a fake ACP agent, and each harness's agent file
 pnpm test:mcp    # the step server
 pnpm test:scripts  # the model file check against recorded list output
-pnpm test:pi-extension  # the research run's web_fetch tool, against a fake fetch
 pnpm types:check   # the typings match the installed claude
 node scripts/contacts-check.mjs   # the installed codex and pi still answer as fleet reads them
 ```
 
-`scripts/contacts-check.mjs` probes each point where fleet relies on another party's format: `codex debug models`, `codex mcp list --json --disable plugins`, `codex app-server`, `pi --list-models`, every flag fleet passes to `pi -p --mode json` with the session line and the missing-credential line it prints, the exact tool list a `tools: research` run gives pi, and a pi major version matching the one in `package.json`. It runs in an empty home with a cleared environment, needs no login and makes no model call, and takes the argv and parsers from `hooks/adapters/`. It prints one line per failed contact point and exits 1. Run it with `node`, not through pnpm: pnpm puts the type-only pi in `node_modules/.bin` ahead of the installed one.
+`scripts/contacts-check.mjs` probes each point where fleet relies on another party's format: `codex debug models`, `codex mcp list --json --disable plugins`, `codex app-server`, `pi --list-models`, every flag fleet passes to `pi -p --mode json` with the session line and the missing-credential line it prints, and a pi major version matching the one in `package.json`. It runs in an empty home with a cleared environment, needs no login and makes no model call, and takes the argv and parsers from `hooks/adapters/`. It prints one line per failed contact point and exits 1. Run it with `node`, not through pnpm: pnpm puts the type-only pi in `node_modules/.bin` ahead of the installed one.
 
 `.github/workflows/contacts.yml` runs daily and by hand from the Actions tab. It installs the newest Claude Code, Codex CLI and pi, prints their versions, then runs the contact check and every test suite but `typecheck`, which needs the typings only an interactive session writes. It uses no secrets; GitHub's own notification reports a failed run.
 
@@ -170,7 +167,7 @@ Steps:
    | `about` | The first sentence of the agent type's description |
    | `catalogue` | The command that lists models, and `ids()` to parse its output |
    | `tiers` | Optional: tier words a `model:` line may give, each with what it is for, and `belongs()` to say whether a model id is in a tier; a tier picks the first matching id in `catalogue` order; `default` names the tier a first message with no model line runs, before the harness's own default |
-   | `tools` | The values a `tools:` line may take, each with one sentence on what the worker can do under it; the first is the read-only one, which plan mode forces |
+   | `tools` | The values a `tools:` line may take, each with one sentence on what the worker can do under it; the first is the read-only one |
    | `thinking` | The values a `thinking:` line may take; empty refuses the line |
    | `unsafeReadOnly` | Optional: a project folder whose presence refuses a read-only run |
    | `readOnlyGuard` | Optional: a command run before a read-only run, whose output gives the environment that makes it safe |

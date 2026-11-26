@@ -229,10 +229,7 @@ export function testWorld(given: Partial<World> = {}): World {
 // to the store are kept in `written`, by key.
 export function agentStore(on: TestOn, records: Record<string, Partial<AgentRecord> & { harness: string }> = {}) {
   const held = new Map<string, unknown>(
-    Object.entries(records).map(([id, record]) => [
-      `agent:${id}`,
-      { handback: false, mode: 'default', ...record },
-    ]),
+    Object.entries(records).map(([id, record]) => [`agent:${id}`, { handback: false, mode: 'default', ...record }]),
   )
   // Only fleet's agent keys: a model list or anything else goes on to the test's own hooks, or none.
   const ours = (key: string) => key.startsWith('agent')

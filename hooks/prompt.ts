@@ -44,10 +44,6 @@ export function modelOf(
 ): { model: string; thinking?: string } | { error: string } {
   const entry = named && Object.hasOwn(named.models, asked) ? named.models[asked] : undefined
   if (entry === undefined) return tierModel(adapter, asked, models)
-  if (retiredIds(adapter, [entry.model], models).length > 0)
-    return {
-      error: `${adapter.name} does not list ${entry.model}, the model the name ${asked} gives in ~/.claude/agent-fleet/models.json, so this message did not run. Run /fleet:models to compare the file with ${adapter.name}'s list, or name another model.`,
-    }
   const resolved = tierModel(adapter, entry.model, models)
   return 'error' in resolved || entry.thinking === undefined ? resolved : { ...resolved, thinking: entry.thinking }
 }
@@ -152,7 +148,7 @@ export function helpOf(adapter: HelpAdapter, models: readonly string[], named?: 
   if (hasNames(named))
     lines.push(`model: <name>       a model and thinking level from ~/.claude/agent-fleet/models.json: ${namedText(named)}.`)
   if (adapter.tiers) lines.push(`model: <tier>       the newest listed model of that tier: ${tierText(adapter)}.`)
-  lines.push(`tools: ${toolModes(adapter).join('|')}   no line runs writable, as write does; plan mode forces read; a line carries over:`)
+  lines.push(`tools: ${toolModes(adapter).join('|')}   no line: everything the harness allows; read: read-only. It carries over:`)
   lines.push(...toolLines(adapter))
   if (adapter.thinking.length > 0)
     lines.push(`thinking: <level>   passed to ${name} as its thinking level: ${adapter.thinking.join(', ')}.`)

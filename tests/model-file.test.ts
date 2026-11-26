@@ -111,32 +111,12 @@ test('a pi id that is part of a listed id, which pi resolves to that model, is n
   const partial: NamedModels = { models: { quick: { model: 'google/gemini-2.5-fla' }, gone: { model: 'google/gemini-1.0-pro' } } }
   const listed = ['google/gemini-2.5-flash', 'google/gemini-3-pro']
   expect(descriptionOf(pi, listed, partial)).toContain('Named models from the model file: quick (google/gemini-2.5-fla).')
-  expect(modelOf(pi, 'quick', listed, partial)).toEqual({ model: 'google/gemini-2.5-fla' })
-  expect(modelOf(pi, 'gone', listed, partial)).toHaveProperty('error')
   // A Codex id is matched whole: gpt-6 is not gpt-6-sol.
-  expect(modelOf(codex, 'old', ['gpt-6-sol'], { models: { old: { model: 'gpt-6' } } })).toHaveProperty('error')
+  expect(descriptionOf(codex, ['gpt-6-sol'], { models: { old: { model: 'gpt-6' } } })).not.toContain('Named models')
 })
 
-test('a run naming a name whose model the harness no longer lists says so and points at /fleet:models', () => {
-  const refused = modelOf(pi, 'fast', ['google/gemini-2.5-pro'], PI)
-  expect(refused).toEqual({
-    error:
-      "pi does not list google/gemini-2.5-flash, the model the name fast gives in ~/.claude/agent-fleet/models.json, so this message did not run. Run /fleet:models to compare the file with pi's list, or name another model.",
-  })
-  expect(modelOf(pi, 'deep', ['google/gemini-2.5-pro'], PI)).toEqual({ model: 'google/gemini-2.5-pro', thinking: 'high' })
-})
-
-test('a first message whose file default names a retired model runs nothing and says why', async ($, on) => {
-  const spawns: Spawn[] = []
-  const store = arrange(on, spawns, split(lines))
-  store.seed('a1', { harness: 'pi' })
-  on('store.get', { key: 'models.pi' }, () => ({ value: ['google/gemini-2.5-pro'] }))
-  await withFile($, on, FILE)
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
-  const { result } = await run($)
-  expect(spawns).toHaveLength(0)
-  expect(result.answer).toContain('pi does not list google/gemini-2.5-flash')
-  expect(result.answer).toContain('/fleet:models')
+test('a run naming a name whose model the harness no longer lists goes through to the harness', () => {
+  expect(modelOf(pi, 'fast', ['google/gemini-2.5-pro'], PI)).toEqual({ model: 'google/gemini-2.5-flash', thinking: 'low' })
 })
 
 // The model file as session start reads it, from the test HOME.

@@ -93,7 +93,7 @@ test('a first message with no tools line runs codex writable and stores no tools
   expect(store.record('a1')?.choice?.tools).toBeUndefined()
 })
 
-test('a first message to a pi agent with no tools line runs with pi\'s default tools', async ($, on) => {
+test("a first message to a pi agent with no tools line runs with pi's default tools", async ($, on) => {
   const spawns: Spawn[] = []
   const store = arrange(on, spawns, split(lines))
   store.seed('a1', { harness: 'pi' })
@@ -355,7 +355,7 @@ test("a tools line outside the adapter's list is refused; thinking levels come f
 test('help is generated from the adapter fields', () => {
   const stubHelp = helpOf(STUB, [])
   expect(stubHelp).toContain(
-    'tools: read|write   no line runs writable, as write does; plan mode forces read; a line carries over:\n  tools: read     stub reads only.',
+    'tools: read|write   no line: everything the harness allows; read: read-only. It carries over:\n  tools: read     stub reads only.',
   )
   expect(stubHelp).toContain('low, high')
   expect(stubHelp).toContain('— answered by stub')
@@ -460,16 +460,7 @@ test('a refused model is matched to the offered ones that share its name parts, 
 test("a tools line takes only the harness's own values", () => {
   expect(promptOf('tools: write\ngo', codex)).toEqual({ prompt: 'go', tools: 'write' })
   expect(promptOf('tools: edit\ngo', codex).error).toContain('read, write')
-  expect(promptOf('tools: research\ngo', pi)).toEqual({ prompt: 'go', tools: 'research' })
-})
-
-test('codex refuses tools: research with its own values, and runs nothing', async ($, on) => {
-  const spawns: Spawn[] = []
-  arrange(on, spawns, split(lines))
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: research\ngo' })
-  const { result } = await run($)
-  expect(spawns).toHaveLength(0)
-  expect(result.answer).toStartWith('Invalid codex prompt line "tools: research": tools must be one of read, write; got "research".')
+  expect(promptOf('tools: research\ngo', pi).error).toContain('read, write')
 })
 
 // A brief file at /briefs/shared.md, and the sizes and kinds other paths report.

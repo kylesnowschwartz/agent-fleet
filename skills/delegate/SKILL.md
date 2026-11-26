@@ -14,12 +14,10 @@ A fleet agent runs another coding harness, such as the Codex CLI or pi, as a Cla
 | Models | OpenAI's, by tier word or id | Any provider pi has a credential for, by a name from the person's model file or by id |
 | Writable run | Edits inside Codex's sandbox and asks before going past it | Edits and runs commands as the person, with no sandbox and no questions |
 | Read-only run | Runs commands in a read-only sandbox | Has only read, grep, find and ls: no shell, so it cannot run a test or a script |
-| Web research | No research mode: `tools: research` is refused | `tools: research`: read, grep, find, ls and `web_fetch` (GET an http or https URL), no shell |
 | Commits | Commits its own work | Commits only when the brief tells it to |
 
 - A task that must run commands and change nothing goes to `fleet:codex` with `tools: read`.
-- Web research on one of pi's models goes to `fleet:pi` with `tools: research`. A research worker can read files and fetch URLs, so it can send file contents out in a request; keep secrets out of its folder and brief.
-- A task that must run commands on one of pi's models, such as a `gh` query, needs a writable `fleet:pi` run, even when it changes nothing. The brief says to change nothing, and to say in one line and stop if the worker has no shell.
+- A task that must run commands on one of pi's models needs a writable `fleet:pi` run, even when it changes nothing, such as a `gh` query. The brief says to change nothing, and to say in one line and stop if the worker has no shell.
 - A writable `fleet:pi` worker gets a brief that names every folder it may change, because nothing else limits it.
 
 ## Brief it fully
@@ -40,20 +38,19 @@ Option lines go at the very top of the prompt, one per line, before the task:
 
 ```
 model: <name, tier or model id>
-tools: read|write|research
+tools: read
 thinking: <level>
 brief: <absolute path>
 ```
 
 - `model:` with a tier picks the newest listed model of that tier. With no model line, the agent runs the default tier. The agent type's description lists the tiers.
 - `model:` with a name from the person's model file picks that model and thinking level; the description lists the names, and a file default replaces the default tier.
-- With no option lines a worker can read, edit, run commands and use the web; leave `tools:` out for most work. Optional: `tools: read` makes the run read-only, for review or investigation; `tools: research` (pi only) gives reading tools plus a web fetch, with no shell. A follow-up keeps the agent's tools. Plan mode forces read-only for that run only.
+- With no option lines a worker can do everything its harness allows; leave `tools:` out for most work. `tools: read` is optional and makes the run read-only, for review or investigation.
 - `thinking:` sets the reasoning effort.
 
 - `brief:` names an absolute path, with no spaces, to a text file of at most 65,536 bytes. Its text goes before that message's task, for that message only. Use it to fan one shared brief out to several workers: write the brief once, then send each worker only its own part:
 
 ```
-tools: write
 brief: /path/to/repo/.agent-history/fanout/brief.md
 Your slice: the parser in src/parse.ts.
 ```
@@ -89,11 +86,11 @@ A prompt of only `fleet-help` lists the options without running a worker.
 - **A key command fails.** A pi provider can take its key from a shell command in pi's `models.json`. When that command fails, the hand-back names the command and leaves out the command's own message, so run the command by hand to read the reason, such as an expired cloud sign-in.
 - **The agent type is not offered.** fleet registers an agent type only when its CLI is on PATH at session start.
 - **A named model is refused.** fleet reads the model file at each agent start, so a name added after session start works even though the agent type's description does not list it; a refused name is missing from the file under that harness, or that part of the file was skipped; fleet logs one line per skipped part.
-- **A named model's id is not offered by the harness.** The model file holds literal ids, and a provider can retire one. fleet logs such a name at session start, at most once a day, leaves it out of the agent type's description, and refuses a run that names it. The person runs `/fleet:models` to compare the file with each harness's live list.
+- **A named model's id is not offered by the harness.** The model file holds literal ids, and a provider can retire one. fleet logs such a name at session start, at most once a day, and leaves it out of the agent type's description; a run that names it still goes to the harness. The person runs `/fleet:models` to compare the file with each harness's live list.
 
 ## Permissions
 
 - Codex in auto mode: the worker runs with the person's Codex permission profile, and Codex's own reviewer decides what leaves the sandbox.
 - Codex in other modes: a permission request shows as a dialog, except a plain `git add` or `git commit`.
-- Plan mode and `tools: read` are read-only; `tools: research` is read-only with web fetches, and plan mode drops the fetches.
-- pi never asks for permission: a pi worker has no dialogs, and with no tools line or `tools: write` runs its tools as the person, with no sandbox.
+- Plan mode and `tools: read` are read-only.
+- pi never asks for permission: a pi worker has no dialogs and runs its tools as the person, with no sandbox, outside read-only.
