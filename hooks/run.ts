@@ -34,6 +34,7 @@ export type RunInput = {
   mode: Mode
   installed?: string
   models?: readonly string[] // the harness's offered models, for a refused model's nearest
+  did?: Activity // the turn's record of what the worker did, shared by the runs an interrupt restarts
   save(session: string): Promise<void>
 }
 
@@ -195,7 +196,7 @@ export async function* run(
   w: World,
   adapter: Adapter,
   $: Pick<EngineInterface, 'process' | 'clock' | 'plugin' | 'fs' | 'env' | 'ui'>,
-  { agentId, choice, prompt, signal, inbox, session, block = 0, guard, mode, installed, models = [], save }: RunInput,
+  { agentId, choice, prompt, signal, inbox, session, block = 0, guard, mode, installed, models = [], save, did }: RunInput,
 ): AsyncGenerator<TurnStepChunk | Mark, RunResult> {
   const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
   const row = async (text: string) => {
@@ -235,7 +236,7 @@ export async function* run(
     last: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
     plan: '',
     plans: 0,
-    did: { changed: new Set(), commands: [], fetched: 0 },
+    did: did ?? { changed: new Set(), commands: [], fetched: 0 },
     calls: new Map(),
   }
   const c: Context = { w, agentId, adapter, type: `${$.plugin.name}:${adapter.name}`, ...(inbox ? { inbox } : {}) }

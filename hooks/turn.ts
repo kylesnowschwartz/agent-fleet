@@ -8,6 +8,7 @@ import { relayReady } from './install'
 import { cachedModels } from './models'
 import { BRIEF_BYTES, defaultModel, helpOf, modelOf, promptOf, toolsMissing } from './prompt'
 import { type AgentRecord, recordOf, updateRecord } from './record'
+import type { Activity } from './report'
 import { cutOff, type RunResult, run } from './run'
 import { openInbox } from './steer'
 import type { Turn, World } from './world'
@@ -351,6 +352,8 @@ async function* drive(w: World, $: EngineInterface, d: Drive): AsyncGenerator<Tu
   let block = 0
   let result: RunResult
   const models = chosen.model ? await cachedModels($, adapter) : []
+  // One record of what the worker did for the whole turn, across the runs an interrupt restarts.
+  const did: Activity = { changed: new Set(), commands: [], fetched: 0 }
   // An interrupted run is followed at once by its message, on the same session.
   for (;;) {
     const session = record.session
@@ -365,6 +368,7 @@ async function* drive(w: World, $: EngineInterface, d: Drive): AsyncGenerator<Tu
       mode,
       installed,
       models,
+      did,
       block,
       guard,
       // Saved the moment the harness issues it: a reload mid-run must not lose the session.

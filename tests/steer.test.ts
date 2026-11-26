@@ -322,7 +322,8 @@ test('an interrupt: message that ends the codex run reruns it on the same sessio
   expect(spawns[1]?.argv).toEqual(spawns[0]?.argv)
   expect(spawns[1]?.env).toMatchObject({ RELAY_SESSION: SID })
   expect(taskOf(spawns[1]?.input)).toBe('also do B\n\nstop and do C')
-  expect(result.answer).toBe('all done\n\n— answered by codex, gpt-6.1-sol')
+  // The interrupted run's command stays in the turn's record of what the worker did.
+  expect(result.answer).toBe('all done\n\nWorker activity: ran 1 command (sleep 30).\n\n— answered by codex, gpt-6.1-sol')
   const blocks = chunks.filter((c) => c.kind === 'text' || c.kind === 'thinking').map((c) => (c as { index: number }).index)
   expect(blocks).toEqual([...blocks].sort((a, b) => a - b))
   expect(chunks.some((c) => c.kind === 'text' && c.text.includes('▸ interrupted'))).toBe(true)
