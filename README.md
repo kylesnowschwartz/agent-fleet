@@ -20,7 +20,7 @@ Restart Claude Code afterwards, so it sees `codex` and `pi` on PATH; an agent ty
 
 ## Use
 
-Ask in plain language: "Have codex review src/api". With no option lines a worker can do everything its harness allows: read and edit files and run commands. Optional lines at the top of the prompt set options, and carry over to that agent's follow-ups; `tools: read` makes a run read-only.
+Ask in plain language: "Have codex review src/api". With no option lines a worker can do everything its harness allows: read and edit files, run commands, and search the web with the harness's own web tools. Optional lines at the top of the prompt set options, and carry over to that agent's follow-ups; `tools: read` makes a run read-only.
 
 | Line | Effect |
 | --- | --- |
