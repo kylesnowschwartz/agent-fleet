@@ -113,3 +113,7 @@ test('a harness that cannot list its models logs and writes nothing', async ($, 
   expect(writes).toEqual([])
   expect(logged.filter((l) => l.includes('no longer lists'))).toEqual([])
 })
+
+test('a codex provider/id is not retired: codex lists only its default provider', () => {
+  expect(retiredIds(codex, ['daybreak/gpt-5.5', 'gpt-5-retired'], ['gpt-6.1-sol'])).toEqual(['gpt-5-retired'])
+})

@@ -1,6 +1,6 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 
-import { codexMode } from '../../hooks/adapters/codex'
+import { codexMode, codexModel } from '../../hooks/adapters/codex'
 import { AGENT, agentStore, PIN_FILE, PIN_PATH, ROOT, runTurn, STEP, taskOf } from '../helpers'
 
 type TestOn = Parameters<TestBody>[1]
@@ -757,3 +757,47 @@ test(
     expect(spawns[0]?.env).toMatchObject({ RELAY_AGENT_MODE: 'workspace-write', RELAY_POLICY: 'ask' })
   },
 )
+
+test('a provider/id model line runs that model on that provider of the Codex config, in CODEX_CONFIG', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: daybreak/gpt-6-sol\ngo' })
+  await runTurn($)
+  expect(JSON.parse(spawns[0]?.env?.CODEX_CONFIG ?? '{}')).toEqual({ model_provider: 'daybreak', model: 'gpt-6-sol' })
+  // codex-acp refuses a model option its list lacks, so the model goes only in the session config.
+  expect(spawns[0]?.env?.RELAY_MODEL).toBeUndefined()
+})
+
+test('a read-only provider/id run keeps the MCP guard and the provider in one CODEX_CONFIG', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, undefined, { mcp: { exitCode: 0, stdout: JSON.stringify([{ name: 'node_repl' }]) } })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: read\nmodel: daybreak/gpt-5.5\nlook' })
+  await runTurn($)
+  expect(spawns[0]?.env?.RELAY_AGENT_MODE).toBe('read-only')
+  expect(JSON.parse(spawns[0]?.env?.CODEX_CONFIG ?? '{}')).toEqual({
+    mcp_servers: { node_repl: { enabled: false } },
+    features: { plugins: false },
+    model_provider: 'daybreak',
+    model: 'gpt-5.5',
+  })
+})
+
+test('a model id with no slash runs on the default provider, with no CODEX_CONFIG', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: gpt-6-luna\ngo' })
+  await runTurn($)
+  expect(spawns[0]?.env?.RELAY_MODEL).toBe('gpt-6-luna')
+  expect(spawns[0]?.env?.CODEX_CONFIG).toBeUndefined()
+})
+
+test('a provider name with characters a Codex config name lacks is refused, with no spawn', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: day:break/gpt-6-sol\ngo' })
+  const { result } = await runTurn($)
+  expect(spawns).toHaveLength(0)
+  expect(result.answer).toContain('codex model provider "day:break" is not a valid name')
+  expect(codexModel('daybreak/')).toEqual({ error: expect.stringContaining('names no model id') })
+  expect(codexModel('daybreak/gpt-6-sol')).toEqual({ provider: 'daybreak', id: 'gpt-6-sol' })
+})

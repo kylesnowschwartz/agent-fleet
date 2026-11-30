@@ -262,3 +262,17 @@ test('an unchanged model file registers nothing again at an agent start', async 
   await $.agent.spawn({ ...SPAWN, prompt: 'go' })
   expect(described).toHaveLength(1)
 })
+
+test('a codex model file entry with provider/id runs that provider, and is never reported as retired', async ($, on) => {
+  const file = { codex: { models: { api: { model: 'daybreak/gpt-5.5', thinking: 'low' } } } }
+  // Codex lists only its default provider's ids, so a provider/id is unreachable from the list, not retired.
+  expect(descriptionOf(codex, LISTED, file.codex)).toContain('api (daybreak/gpt-5.5)')
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines))
+  listed(on)
+  await withFile($, on, file)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: api\ngo' })
+  await run($)
+  expect(JSON.parse(spawns[0]?.env?.CODEX_CONFIG ?? '{}')).toEqual({ model_provider: 'daybreak', model: 'gpt-5.5' })
+  expect(JSON.parse(spawns[0]?.env?.RELAY_CONFIG ?? '{}')).toEqual({ reasoning_effort: 'low' })
+})

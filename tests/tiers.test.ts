@@ -144,3 +144,7 @@ test('the task shows the default tier model when no model line is given', async 
   })
   expect(shown).toEqual(['d · gpt-6.1-sol | gpt-6.1-sol'])
 })
+
+test('a provider/id is a model id, never a tier word', () => {
+  expect(modelOf(codex, 'daybreak/sol', LISTED)).toEqual({ model: 'daybreak/sol' })
+})
