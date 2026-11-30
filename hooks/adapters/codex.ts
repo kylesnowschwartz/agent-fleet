@@ -57,6 +57,33 @@ const codexSpec = (autoProfile?: string): AcpSpec =>
       }
     : CODEX
 
+// A provider name goes into Codex's config, so it takes only these characters.
+const PROVIDER = /^[A-Za-z0-9_.-]+$/
+
+// provider/id runs model id on that model provider of the person's Codex config, as pi reads provider/id;
+// a value with no slash is a model id on the default provider.
+export function codexModel(model: string | undefined): { provider?: string; id?: string } | { error: string } {
+  if (model === undefined) return {}
+  const slash = model.indexOf('/')
+  if (slash < 0) return { id: model }
+  const provider = model.slice(0, slash)
+  const id = model.slice(slash + 1)
+  if (!PROVIDER.test(provider))
+    return {
+      error: `codex model provider "${provider}" is not a valid name, so this message did not run: a provider name has only letters, digits, _, - and ., and names a [model_providers] entry of your Codex config.`,
+    }
+  if (id === '')
+    return { error: `codex model "${model}" names no model id after the provider, so this message did not run: write provider/id.` }
+  return { provider, id }
+}
+
+// One CODEX_CONFIG: the read-only guard's switches and the chosen provider, neither dropped.
+function sessionConfig(guard: Readonly<Record<string, string>> | undefined, provider?: string, id?: string) {
+  const guarded: Record<string, unknown> = guard?.CODEX_CONFIG ? JSON.parse(guard.CODEX_CONFIG) : {}
+  if (provider === undefined) return guard
+  return { ...guard, CODEX_CONFIG: JSON.stringify({ ...guarded, model_provider: provider, model: id }) }
+}
+
 const REPORT_BLOCKS = 'In your final report, list each sandbox block or permission request you met.'
 export const CODEX_WORKER_NOTE = [
   'When the sandbox blocks a command you need, such as a git write, a package cache or a network call, request approval and retry.',
@@ -106,6 +133,10 @@ export const codex = {
     write: 'Codex edits files and runs commands in its workspace sandbox, and asks you before going past it.',
   },
   thinking: THINKING,
+  modelRefused: (model) => {
+    const chosen = codexModel(model)
+    return 'error' in chosen ? chosen.error : undefined
+  },
   // codex-acp and its whole dependency tree, locked with integrity hashes in relay/codex-acp.
   relay: {
     install: {
@@ -148,6 +179,10 @@ export const codex = {
     // Fail closed: without the guard, MCP servers would run outside the read-only sandbox.
     if (readOnly && guard === undefined) throw new Error('codex cannot prove read-only without its MCP guard')
     if (installed === undefined) throw new Error('codex-acp is not installed')
+    const chosen = codexModel(choice.model)
+    if ('error' in chosen) throw new Error(chosen.error)
+    const { provider, id } = chosen
+    const env = sessionConfig(readOnly ? guard : undefined, provider, id)
     return acpStart(codexSpec(autoProfile), {
       root,
       prompt,
@@ -155,10 +190,11 @@ export const codex = {
       mode,
       inbox,
       session,
-      model: choice.model,
+      // A provider's model goes in the session config: codex-acp refuses a model option its list lacks.
+      ...(provider ? {} : { model: id }),
       thinking: choice.thinking,
       command: ['node', installed],
-      ...(readOnly ? { env: guard } : {}),
+      ...(env ? { env } : {}),
     })
   },
   workerNote: (readOnly) => (readOnly ? CODEX_READ_ONLY_NOTE : CODEX_WORKER_NOTE),

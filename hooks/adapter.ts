@@ -24,6 +24,8 @@ export type Adapter = {
   // The only values a tools line may take, each with what the worker can do under it; the first is read-only.
   readonly tools: Readonly<Record<string, string>>
   readonly thinking: readonly string[]
+  // Optional: why a resolved model value cannot run, in plain words; turn.ts refuses the message with it.
+  modelRefused?(model: string): string | undefined
   // A folder that voids read-only when found in the working folder or any folder above it, unless
   // it holds only the `harmless` entries: the harness loads code from it before any permission applies.
   // own: the person's own ~/<folder> is their config, not a project's, and does not count.

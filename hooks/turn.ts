@@ -274,6 +274,8 @@ async function begin(
   const resolved = wanted ? modelOf(adapter, wanted, models, named) : undefined
   if (resolved && 'error' in resolved) return resolved.error
   const model = resolved ? resolved.model : first ? defaultModel(adapter, models) : undefined
+  const refused = model ? adapter.modelRefused?.(model) : undefined
+  if (refused) return refused
   // The prompt's own thinking line wins over a named combination's.
   const thinking = asked.thinking ?? resolved?.thinking
 
