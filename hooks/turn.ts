@@ -16,11 +16,23 @@ import type { Turn, World } from './world'
 // Between the worker note and the person's task, so the task reads unchanged.
 export const WORKER_NOTE_BREAK = '\n\n---\n\n'
 
+// Codex and pi read AGENTS.md, never CLAUDE.md: a project with only CLAUDE.md is pointed to it.
+export const CLAUDE_MD_POINTER =
+  'This project keeps its instructions in CLAUDE.md at the root of the project. Read it before you start. Where it and the task below differ, the task wins.'
+
 // The note opens a new harness session only: a follow-up or a resumed session already has it, and a
-// slash command must stay first to run; an empty message stays empty.
-export function notedPrompt(adapter: Pick<Adapter, 'workerNote'>, task: string, newSession: boolean, readOnly: boolean): string {
-  const note = newSession && task !== '' && !task.startsWith('/') ? adapter.workerNote?.(readOnly) : undefined
-  return note ? `${note}${WORKER_NOTE_BREAK}${task}` : task
+// slash command must stay first to run; an empty message stays empty. onlyClaudeMd: the session folder
+// holds CLAUDE.md and no AGENTS.md.
+export function notedPrompt(
+  adapter: Pick<Adapter, 'workerNote'>,
+  task: string,
+  newSession: boolean,
+  readOnly: boolean,
+  onlyClaudeMd = false,
+): string {
+  if (!newSession || task === '' || task.startsWith('/')) return task
+  const parts = [adapter.workerNote?.(readOnly), onlyClaudeMd ? CLAUDE_MD_POINTER : undefined].filter(Boolean)
+  return parts.length > 0 ? `${parts.join(' ')}${WORKER_NOTE_BREAK}${task}` : task
 }
 
 type StepHook = StreamHook<'turn.step'>
@@ -310,7 +322,10 @@ async function begin(
     const refused = `${adapter.name} cannot run read-only here: ${guard}. ${anyway}`
     return refused
   }
-  const prompt = notedPrompt(adapter, task, record.session === undefined, chosen.tools === 'read')
+  const newSession = record.session === undefined
+  const present = async (file: string) => (await $.fs.stat(file).catch(() => undefined)) !== undefined
+  const onlyClaudeMd = newSession && (await present('CLAUDE.md')) && !(await present('AGENTS.md'))
+  const prompt = notedPrompt(adapter, task, newSession, chosen.tools === 'read', onlyClaudeMd)
   const ready = await relayReady(w, $, adapter, w.latest.has(adapter.name))
   if (typeof ready === 'string') return ready
   // Only this run's answer may answer a later step that runs nothing: an aborted run leaves none.
