@@ -11,7 +11,7 @@ A fleet agent runs another coding harness, such as the Codex CLI or pi, as a Cla
 
 | | `fleet:codex` | `fleet:pi` |
 | --- | --- | --- |
-| Models | OpenAI's, by tier word or id | Any provider pi has a credential for, by a name from the person's model file or by id |
+| Models | By a name from the person's model file, tier word or id on their default Codex provider; `provider/id` runs another provider from their Codex config | Any provider pi has a credential for, by a name from the person's model file or by id |
 | Writable run | Edits inside Codex's sandbox and asks before going past it | Edits and runs commands as the person, with no sandbox and no questions |
 | Read-only run | Runs commands in a read-only sandbox | Has only read, grep, find and ls: no shell, so it cannot run a test or a script |
 | Commits | Commits its own work | Commits only when the brief tells it to |

@@ -25,14 +25,15 @@ Ask in plain language: "Have codex review src/api". With no option lines a worke
 | Line | Effect |
 | --- | --- |
 | `model: <name>` | A model and thinking level named in the model file (see Settings) |
-| `model: <model>` | The Codex model |
+| `model: <model>` | The Codex model, on the default model provider of your Codex config |
+| `model: <provider>/<id>` | Model `id` on the model provider `provider`, which must be a `[model_providers]` entry in your Codex config (`~/.codex/config.toml`), for example `daybreak/gpt-6-sol`. A provider name has only letters, digits, `_`, `-` and `.`; any other is refused. Tier words do not apply after the slash |
 | `model: <tier>` | The newest model of that tier that Codex lists: `luna` (fast), `terra` (balanced), `sol` (workhorse) or `astra` (frontier); a tier with no listed model is refused. With no model line, the first message runs the model file's default, else the newest listed `sol` model, then Codex's own default when none is listed; follow-ups keep the agent's model |
 | `tools: read` | Read-only, whatever the permission mode |
 | `thinking: <level>` | Reasoning effort, `minimal` to `persistent`; an unknown level is refused |
 | `brief: <path>` | Puts the text of that file before this message's task, for this message only; not kept for follow-ups. The path is absolute with no spaces (it cannot be quoted), and the file is at most 65,536 bytes; a relative, missing, unreadable or larger file is refused |
 | `fleet-help` | Lists the options instead of running Codex |
 
-For pi, a model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`; pi has no tiers, and with no model line pi runs the model file's default, else its own default. `thinking:` takes `off` to `max`.
+For pi, a model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`, the same form a Codex model line takes for a provider of the Codex config; pi has no tiers, and with no model line pi runs the model file's default, else its own default. `thinking:` takes `off` to `max`.
 
 A message to a running agent reaches Codex or pi at its next step; a message starting `interrupt:` stops the current step first. Before that, a `Worker activity:` line records what the run did, from its tool calls: the files it changed, the commands it ran (as the harness titles them) and how many URLs it fetched, each list capped. A run that did none of these has no such line. An answer ends with the model the harness reports, or `model not reported`.
 
@@ -68,7 +69,7 @@ In `/config`, or `pluginConfigs` in `settings.json`:
 | --- | --- |
 | `<harness>` | A top-level key: `codex` or `pi` |
 | `<harness>.models.<name>` | One combination; a name has only letters, digits, `_`, `-` and `.` |
-| `model` | Required: a model id, or for Codex a tier word, read as a `model:` line reads it |
+| `model` | Required: a model id or `provider/id`, or for Codex a tier word, read as a `model:` line reads it |
 | `thinking` | Optional: one of the harness's `thinking:` levels |
 | `about` | Optional: what the combination is for, shown in the agent description; without it the description shows `model` |
 | `<harness>.default` | Optional: the name a first message with no model line runs |
@@ -90,7 +91,7 @@ A `model:` line's value is a name from the file first, then a tier word, then a 
 
 ### Model file check
 
-At session start, at most once a day per harness, fleet compares the file's ids with the model list it already fetches in the background, and logs one line naming each name whose id the harness no longer lists; an id on a provider the harness does not list at all (pi lists only providers it has a credential for) is not reported. It records the time in `~/.claude/agent-fleet/models-checked.json` and stays silent when a harness cannot list its models.
+At session start, at most once a day per harness, fleet compares the file's ids with the model list it already fetches in the background, and logs one line naming each name whose id the harness no longer lists; an id on a provider the harness does not list at all (pi lists only providers it has a credential for; Codex lists only its default provider, so it lists no `provider/id`) is not reported. It records the time in `~/.claude/agent-fleet/models-checked.json` and stays silent when a harness cannot list its models.
 
 When the harness's cached model list is not empty, the agent type's description leaves out each name whose id that list lacks, by the same rule. A run that names one still goes to the harness.
 
@@ -169,6 +170,7 @@ Steps:
    | `tiers` | Optional: tier words a `model:` line may give, each with what it is for, and `belongs()` to say whether a model id is in a tier; a tier picks the first matching id in `catalogue` order; `default` names the tier a first message with no model line runs, before the harness's own default |
    | `tools` | The values a `tools:` line may take, each with one sentence on what the worker can do under it; the first is the read-only one |
    | `thinking` | The values a `thinking:` line may take; empty refuses the line |
+   | `modelRefused()` | Optional: given the resolved model value, why it cannot run; the message is refused with that text |
    | `unsafeReadOnly` | Optional: a project folder whose presence refuses a read-only run |
    | `readOnlyGuard` | Optional: a command run before a read-only run, whose output gives the environment that makes it safe |
    | `workerNote()` | Optional: a short text, given whether the run is read-only, put before the first prompt of an agent's harness session; without it the prompt goes unchanged |
