@@ -119,6 +119,7 @@ export const NO_CREDENTIAL = /^No API key found for (\S+?)\.?$/m
 export const pi = {
   name: 'pi',
   bin: 'pi',
+  usageReports: 'each-call',
   about: "pi CLI agent: any provider's model that pi offers, pi's own tools (edits files); never asks you for permission.",
   // A table under a header row: provider, model, then its limits.
   catalogue: {

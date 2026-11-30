@@ -81,11 +81,31 @@ test('a prompt starting with @ reaches pi as the message, not as a file argument
   expect(spawns[0]?.input).toBe('@README.md summarise this')
 })
 
+test("pi's answer sums every model call's tokens, and Claude Code still reads the last call's", async ($, on) => {
+  const first = { type: 'message_end', message: { role: 'assistant', usage: { input: 1000, output: 50, cacheRead: 0, cacheWrite: 2000 } } }
+  const events = [...ANSWER.slice(0, 2), first, ...ANSWER.slice(1)]
+  arrange(on, [], split(`${events.map((e) => JSON.stringify(e)).join('\n')}\n`)).seed('a1', { harness: 'pi' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  const { result, chunks } = await run($)
+  const tokens = 'Worker tokens: 3,006 in (1 cached), 54 out, over 2 model calls.'
+  expect(result.answer).toBe(`all done\n\n${tokens}\n\n— answered by pi, google/gemini-2.5-flash`)
+  expect(JSON.stringify(chunks)).toContain(tokens)
+  expect(result.usage).toEqual({
+    model: 'google/gemini-2.5-flash',
+    input_tokens: 3,
+    output_tokens: 4,
+    cache_read_input_tokens: 1,
+    cache_creation_input_tokens: 2,
+  })
+})
+
 test('the answer ends with the model pi reports', async ($, on) => {
   arrangePi(on, [])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
-  expect(result.answer).toBe('all done\n\n— answered by pi, google/gemini-2.5-flash')
+  expect(result.answer).toBe(
+    'all done\n\nWorker tokens: 6 in (1 cached), 4 out, over 1 model call.\n\n— answered by pi, google/gemini-2.5-flash',
+  )
 })
 
 test("a read-only run gets pi's reading tools only, without the project's .pi resources or MCP servers", async ($, on) => {
@@ -215,7 +235,9 @@ test("pi's command ends the step with a call to fleet's tool, and the turn ends 
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result, calls } = await runTurn($)
   expect(calls).toEqual([{ result: 'a.txt' }])
-  expect(result.answer).toBe('done\n\nWorker activity: ran 1 command (ls).\n\n— answered by pi, openrouter/kimi')
+  expect(result.answer).toBe(
+    'done\n\nWorker activity: ran 1 command (ls).\n\nWorker tokens: 6 in (1 cached), 4 out, over 1 model call.\n\n— answered by pi, openrouter/kimi',
+  )
   expect(spawns).toHaveLength(1)
 })
 

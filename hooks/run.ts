@@ -6,7 +6,7 @@ import type { Adapter, Ask, Mode } from './adapter'
 import { closeChildren, route } from './children'
 import { shortModelOf, stepOf } from './progress'
 import { nearestModels } from './prompt'
-import { type Activity, finish, type Totals } from './report'
+import { type Activity, countModelCall, finish, noActivity, type Totals } from './report'
 import type { Inbox } from './steer'
 import { allowUnasked, answerAsk, closeInbox, requestOf, undeliveredSteers } from './steer'
 import type { World } from './world'
@@ -98,6 +98,7 @@ function take(s: RunState, c: Context, event: Norm): (TurnStepChunk | Mark)[] {
     case 'usage':
       // The last model call, never the run's sum: cost accuracy is traded for a right context size.
       Object.assign(s.last, event.usage)
+      if (c.adapter.usageReports === 'each-call') countModelCall(s.did, event.usage)
       s.error = ''
       return []
     case 'steered':
@@ -236,7 +237,7 @@ export async function* run(
     last: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
     plan: '',
     plans: 0,
-    did: did ?? { changed: new Set(), commands: [], fetched: 0 },
+    did: did ?? noActivity(),
     calls: new Map(),
   }
   const c: Context = { w, agentId, adapter, type: `${$.plugin.name}:${adapter.name}`, ...(inbox ? { inbox } : {}) }

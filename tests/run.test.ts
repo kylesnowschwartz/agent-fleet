@@ -594,6 +594,8 @@ test('two usage events report only the last model call', async ($, on) => {
   arrange(on, [], [{ stream: 'stdout', text: relayLines(two) }])
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await run($)
+  // Codex reports its context size, which does not add up: its answer has no tokens line.
+  expect(result.answer).not.toContain('Worker tokens')
   expect(result.usage).toEqual({
     model: 'gpt-6.1-sol',
     input_tokens: 1,

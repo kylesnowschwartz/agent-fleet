@@ -75,6 +75,7 @@ A prompt of only `fleet-help` lists the options without running a worker.
 
 - Treat the report as a claim: read the diff and run the tests yourself.
 - Above the model line, `Worker activity:` lists the files the worker changed, the commands it ran and how many URLs it fetched, taken from its tool calls; check it against the report and the diff.
+- A pi answer also carries a `Worker tokens:` line with the run's summed tokens and its model-call count; a Codex answer has none.
 - The answer ends with the model that ran.
 - A refusal or a denied permission is stated in the hand-back.
 - A hand-back with no model at its end means no model ran.

@@ -35,7 +35,7 @@ Ask in plain language: "Have codex review src/api". With no option lines a worke
 
 For pi, a model line takes a pi `--model` pattern, best as `provider/id` from `pi --list-models`, the same form a Codex model line takes for a provider of the Codex config; pi has no tiers, and with no model line pi runs the model file's default, else its own default. `thinking:` takes `off` to `max`.
 
-A message to a running agent reaches Codex or pi at its next step; a message starting `interrupt:` stops the current step first. Before that, a `Worker activity:` line records what the run did, from its tool calls: the files it changed, the commands it ran (as the harness titles them) and how many URLs it fetched, each list capped. A run that did none of these has no such line. An answer ends with the model the harness reports, or `model not reported`.
+A message to a running agent reaches Codex or pi at its next step; a message starting `interrupt:` stops the current step first. Before that, a `Worker activity:` line records what the run did, from its tool calls: the files it changed, the commands it ran (as the harness titles them) and how many URLs it fetched, each list capped. A run that did none of these has no such line. A pi answer adds a `Worker tokens:` line after it, with the tokens the run's model calls sent and received, summed across the turn, and how many calls there were; a Codex answer has none, since Codex reports only its context size. An answer ends with the model the harness reports, or `model not reported`.
 
 The plugin's `fleet:delegate` skill tells Claude how to brief, run, steer and check a fleet agent; Claude loads it before starting the first one.
 

@@ -24,6 +24,9 @@ export type Adapter = {
   // The only values a tools line may take, each with what the worker can do under it; the first is read-only.
   readonly tools: Readonly<Record<string, string>>
   readonly thinking: readonly string[]
+  // What a usage event counts: each-call, the tokens of one model call, which add up to the run's use;
+  // context-size, the session's context so far, which a sum would count again at each call.
+  readonly usageReports: 'each-call' | 'context-size'
   // Optional: why a resolved model value cannot run, in plain words; turn.ts refuses the message with it.
   modelRefused?(model: string): string | undefined
   // A folder that voids read-only when found in the working folder or any folder above it, unless

@@ -102,6 +102,7 @@ export const CODEX_READ_ONLY_NOTE = [
 export const codex = {
   name: 'codex',
   bin: 'codex',
+  usageReports: 'context-size',
   about: "Codex CLI agent: OpenAI's models, own tools in Codex's sandbox; asks you before going past it.",
   // The models Codex's own picker lists, best first; hidden ones are internal.
   catalogue: {

@@ -18,6 +18,7 @@ const starts: { installed: string | undefined }[] = []
 const native = {
   name: 'native',
   bin: 'native',
+  usageReports: 'context-size',
   about: 'native CLI agent.',
   catalogue: { argv: ['native', 'models'], ids: (stdout: string) => stdout.split('\n') },
   tools: { read: 'native reads only.', write: 'native edits files.' },

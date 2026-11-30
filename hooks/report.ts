@@ -7,8 +7,23 @@ import { answeredBy, type StepWriter } from './writer'
 export type Totals = { -readonly [K in keyof Usage]: Usage[K] }
 export type Finished = { signed: string; usage: TurnUsage | null; chunks: TurnStepChunk[] }
 // What a run did, as its harness's tool calls show it: the files it changed, by path; the commands it ran,
-// by their titles; and how many URLs it fetched.
-export type Activity = { readonly changed: Set<string>; readonly commands: string[]; fetched: number }
+// by their titles; and how many URLs it fetched. tokens and modelCalls: what its model calls used, summed,
+// for a harness whose usage events count each call.
+export type Activity = {
+  readonly changed: Set<string>
+  readonly commands: string[]
+  fetched: number
+  readonly tokens: Totals
+  modelCalls: number
+}
+
+export const noActivity = (): Activity => ({
+  changed: new Set(),
+  commands: [],
+  fetched: 0,
+  tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
+  modelCalls: 0,
+})
 
 const FILES_SHOWN = 8
 const COMMANDS_SHOWN = 5
@@ -46,6 +61,23 @@ export function activityText(did: Activity): string {
   if (parts.length === 0) return ''
   const line = `Worker activity: ${parts.join('; ')}.`
   return line.length > ACTIVITY_CHARS ? `${line.slice(0, ACTIVITY_CHARS - 1)}…` : line
+}
+
+// One model call's own usage, added to the turn's sum.
+export function countModelCall(did: Activity, usage: Usage): void {
+  for (const key of ['input', 'cacheRead', 'cacheWrite', 'output'] as const) did.tokens[key] += usage[key]
+  did.modelCalls += 1
+}
+
+const count = (n: number) => n.toLocaleString('en-US')
+
+// One line of what the run's model calls used; nothing when no call was counted.
+export function tokensText(did: Activity): string {
+  if (did.modelCalls === 0) return ''
+  const t = did.tokens
+  const cached = t.cacheRead > 0 ? ` (${count(t.cacheRead)} cached)` : ''
+  const calls = `${count(did.modelCalls)} ${did.modelCalls === 1 ? 'model call' : 'model calls'}`
+  return `Worker tokens: ${count(t.input + t.cacheRead + t.cacheWrite)} in${cached}, ${count(t.output)} out, over ${calls}.`
 }
 
 export function finish(args: {
@@ -100,6 +132,12 @@ export function finish(args: {
     const partial = report.trim()
     report = partial ? `${partial}\n\n${activity}` : activity
     say(`\n\n${activity}`)
+  }
+  const tokens = args.adapter.usageReports === 'each-call' ? tokensText(args.did) : ''
+  if (tokens) {
+    const partial = report.trim()
+    report = partial ? `${partial}\n\n${tokens}` : tokens
+    say(`\n\n${tokens}`)
   }
   const named = args.failure ? '' : args.answeredBy
   const usage: TurnUsage | null = named
