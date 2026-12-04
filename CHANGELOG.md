@@ -4,7 +4,7 @@ Each release is a `chore: release <version>` commit; from 0.13.1 each also has a
 
 ## 0.13.1 - 2026-12-04
 
-- A fleet agent's row in Claude Code's agent list shows the worker's model and latest step on Claude Code 2.1.323 and later.
+- A fleet agent's row in Claude Code's agent list gets its text from a render hook; the deprecated `subagentStatusLine` setting is removed.
 - The README covers install from GitHub, a first run and permissions; the reference pages are under `docs/`.
 - The plugin and marketplace descriptions name both Codex and pi.
 - The checks run on each push to `main` and each pull request, as well as daily.
