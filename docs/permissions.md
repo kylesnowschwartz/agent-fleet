@@ -1,0 +1,15 @@
+# Permissions
+
+What a worker can do depends on its harness (Codex or pi), on Claude Code's permission mode when the agent starts, and on the `tools:` line.
+
+- **Read-only** (plan mode, or `tools: read`): Codex runs in its read-only sandbox with every MCP server and plugin switched off. It refuses to run when the working folder, or a folder above it, holds a `.codex` folder other than your own `~/.codex`, since Codex would load that folder's config as trusted.
+- **Otherwise:** Codex works in its workspace sandbox and asks before going past it. Codex also edits outside a Git repository.
+- A Codex question shows in Claude Code's dialog with only a one-time allow and a deny, so no approval outlives the run. No answer, or `claude -p`, is a deny. Bypass mode approves every question; don't-ask mode denies every one.
+- Codex's sandbox keeps `.git` read-only, so it asks before each `git add` and `git commit`. In the default mode fleet allows a plain `git add` or `git commit` once without asking you, and shows it as a step. Anything else is asked: `--amend`, any option before the subcommand, shell operators or substitution, and every other git write.
+- **Auto mode:** Codex runs with a permission profile from your Codex config, by default your config's own default profile, so the approver your config names decides what leaves the sandbox. With Codex's auto review that is its reviewer, not you, including for network requests if the profile allows them; a request the reviewer denies is blocked and does not reach you. Anything Codex still hands to fleet shows in the dialog. A read-only run stays read-only. With the setting `off`, auto mode asks you as the default mode does.
+- The first prompt of a new Codex session opens with a short note from fleet, before your task: request approval and retry when the sandbox blocks a command, commit only its own work in its folder, and list every sandbox block in its report. A read-only run gets a read-only version without the commit line. When the folder holds `CLAUDE.md` and no `AGENTS.md`, the first prompt of a new Codex or pi session also tells the worker to read `CLAUDE.md`, which neither harness loads, and that the task wins where the two differ.
+- When Codex starts its own subagent, fleet approves that `Agent` call without asking you.
+- fleet's code registers `fleet:codex`; `agents/codex.md` declares the same agent so tools that identify a plugin's agents by their files, such as a permission gate on `Agent` calls, can find it.
+- Codex loads your own `~/.codex` config and instructions files.
+- **pi never asks for permission**, in any mode: there are no dialogs for a pi agent. Outside read-only it has pi's default tools (read, bash, edit, write) and runs them as you, with no sandbox; a project's `.pi` resources load only where you have trusted the project in pi.
+- **pi read-only** (plan mode, or `tools: read`): pi gets only its `read`, `grep`, `find` and `ls` tools, no MCP servers, and none of the project's `.pi` resources. Your own pi extensions still load.

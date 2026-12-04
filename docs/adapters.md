@@ -1,0 +1,40 @@
+# Adding an adapter
+
+Every capability fleet offers for one harness works for every other harness; `AGENTS.md` lists what that covers. When a harness cannot support a capability, the page under `docs/` that covers it states that limit.
+
+A harness is added one of two ways:
+
+- **It speaks the Agent Client Protocol (ACP)**, through an npm adapter package or from its own binary. It runs behind `relay/relay.mjs`, and `hooks/acp/` does the parsing. `hooks/adapters/codex.ts` is the worked example.
+- **It has its own output format**, such as a JSON line stream. Its own command runs directly, and the adapter parses its lines into fleet's events (`Norm` in `hooks/acp/norm.ts`) and takes messages to a running agent its own way. `hooks/adapters/pi.ts` is the worked example: `pi --mode json`, and the `pi-extension/inbox.ts` extension that reads the inbox file.
+
+Steps:
+
+1. **Lock the ACP package (ACP over npm only).** Create `relay/<name>-acp/package.json` naming the package, and run `npm install --package-lock-only` there to write `package-lock.json`. `relay/codex-acp/` is the example.
+2. **Write the adapter.** Create `hooks/adapters/<name>.ts` exporting `const <name> = { ... } as const satisfies Adapter`. The fields of `Adapter` (`hooks/adapter.ts`):
+
+   | Field | What it is for |
+   | --- | --- |
+   | `name` | The agent type's suffix: `fleet:<name>` |
+   | `bin` | The CLI that must be on PATH at session start for the agent type to register |
+   | `about` | The first sentence of the agent type's description |
+   | `catalogue` | The command that lists models, and `ids()` to parse its output |
+   | `tiers` | Optional: tier words a `model:` line may give, each with what it is for, and `belongs()` to say whether a model id is in a tier; a tier picks the first matching id in `catalogue` order; `default` names the tier a first message with no model line runs, before the harness's own default |
+   | `tools` | The values a `tools:` line may take, each with one sentence on what the worker can do under it; the first is the read-only one |
+   | `thinking` | The values a `thinking:` line may take; empty refuses the line |
+   | `usageReports` | What a usage event counts: `each-call`, the tokens of one model call, which fleet sums; or `context-size`, the session's context so far, which fleet does not sum |
+   | `modelRefused()` | Optional: given the resolved model value, why it cannot run; the message is refused with that text |
+   | `unsafeReadOnly` | Optional: a project folder whose presence refuses a read-only run |
+   | `readOnlyGuard` | Optional: a command run before a read-only run, whose output gives the environment that makes it safe |
+   | `workerNote()` | Optional: a short text, given whether the run is read-only, put before the first prompt of an agent's harness session; without it the prompt goes unchanged |
+   | `allowsUnasked()` | Optional: a permission question fleet allows once itself, without asking the person; without it every question is asked |
+   | `relay` | `{}` without an npm package; in the npm case, `install` with the folder name, package, lockfile paths from step 1, and entry script |
+   | `start()` | The command a run spawns. ACP: call `acpStart()` from `hooks/acp/spec.ts` with an `AcpSpec` that maps permission modes to the agent's modes; `installed` is the entry script in the npm case. Own format: the harness's own argv, with the prompt as `input` |
+   | `events()` | The line parser. ACP: return `relayEvents()` from `hooks/acp/events.ts`. Own format: a parser of its own |
+   | `failure()` | Optional: turns a known exit and stderr into a plain message |
+
+3. **Register it.** Add it to `HARNESSES` in `hooks/harnesses.ts`.
+4. **Declare its agent file.** Create `agents/<name>.md` with `name: <name>` and a `description` in its front matter, as `agents/codex.md` does. `pnpm test:relay` fails for a registered harness without one.
+5. **Test it.** Create `tests/adapters/<name>.test.ts`, modelled on `tests/adapters/codex.test.ts` (an npm install, the relay's output lines and the read-only guard), `tests/adapters/no-install.test.ts` (a binary that speaks ACP) or `tests/adapters/pi.test.ts` (its own format). If the install folder names a version, derive it from the pinned package file as `hooks/install.ts` does, and add a check like `relay/test/codex-acp-pin.test.mjs` that the lockfile matches that file.
+6. **Prove it.** Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:relay`. For an ACP agent, run the live relay checks against the real agent: `RELAY_STEER=steering relay/checks/check.sh <workdir> <model> <bad-model> -- <agent command>` (`RELAY_STEER=prompt` for an agent without the steering extension). For its own format, run its real command once and feed the lines through `events()`.
+
+Not covered by these steps: the `codexAcp` setting (`.claude-plugin/plugin.json`, read in `hooks/register.ts`) applies only to Codex, and the shared test helpers in `tests/helpers.ts` fake a Codex agent.

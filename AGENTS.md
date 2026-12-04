@@ -11,7 +11,7 @@ A change that adds or changes any of these for one adapter ships the same capabi
 - a model-selection rule, such as a name, a tier word or a `provider/id` form;
 - a credential path.
 
-When a harness cannot support a capability, `README.md` states that limit.
+When a harness cannot support a capability, the page under `docs/` that covers it states that limit.
 
 ## Checks
 
@@ -20,4 +20,4 @@ pnpm lint && pnpm test && pnpm test:relay && pnpm test:mcp && pnpm test:scripts
 node scripts/contacts-check.mjs
 ```
 
-`pnpm typecheck` needs the typings a `claude --plugin-dir .` session writes (see `README.md`, Develop).
+`pnpm typecheck` needs the typings a `claude --plugin-dir .` session writes (see `docs/development.md`).

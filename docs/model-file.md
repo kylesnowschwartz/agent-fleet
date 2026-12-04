@@ -1,0 +1,43 @@
+# Model file
+
+`~/.claude/agent-fleet/models.json` is optional. It names model combinations for each harness, picked with a `model: <name>` line.
+
+| Field | What it is |
+| --- | --- |
+| `<harness>` | A top-level key: `codex` or `pi` |
+| `<harness>.models.<name>` | One combination; a name has only letters, digits, `_`, `-` and `.` |
+| `model` | Required: a model id or `provider/id`, or for Codex a tier word, read as a `model:` line reads it |
+| `thinking` | Optional: one of the harness's `thinking:` levels |
+| `about` | Optional: what the combination is for, shown in the agent description; without it the description shows `model` |
+| `<harness>.default` | Optional: the name a first message with no model line runs |
+
+```json
+{
+  "pi": {
+    "default": "fast",
+    "models": {
+      "fast": { "model": "google/gemini-2.5-flash", "thinking": "low", "about": "quick lookups and easy edits" },
+      "deep": { "model": "google/gemini-2.5-pro", "thinking": "high" }
+    }
+  },
+  "codex": { "models": { "review": { "model": "astra", "thinking": "high" } } }
+}
+```
+
+A `model:` line's value is a name from the file first, then a tier word, then a model id. A combination's `thinking` applies unless the prompt has its own `thinking:` line. A first message with no model line runs the file's default, then the default tier, then the harness's own default. fleet reads the file at session start and again at each agent start, so a new or changed name works at the next agent start without a restart. The list of names in the agent type's description is from session start; a restart refreshes it. An invalid part (bad JSON, an unknown harness, a bad name, a missing `model`, a `thinking` level the harness does not take, a `default` that names no entry) is skipped, the rest is kept, and fleet logs one line per skipped part when it reads a changed file.
+
+## Model file check
+
+At session start, at most once a day per harness, fleet compares the file's ids with the model list it already fetches in the background, and logs one line naming each name whose id the harness no longer lists; an id on a provider the harness does not list at all (pi lists only providers it has a credential for; Codex lists only its default provider, so it lists no `provider/id`) is not reported. It records the time in `~/.claude/agent-fleet/models-checked.json` and stays silent when a harness cannot list its models.
+
+When the harness's cached model list is not empty, the agent type's description leaves out each name whose id that list lacks, by the same rule. A run that names one still goes to the harness.
+
+`/fleet:models` runs `node scripts/models-check.mjs`, shows the differences, and edits the model file only for the changes you choose. The script alone changes no file. For each harness in the model file whose CLI is on PATH, it runs the harness's model list command (`pi --list-models`, `codex debug models`) and reports:
+
+- names whose model is not in the list (a Codex tier word is not checked);
+- other listed models of the same provider and family that no name uses, where the family is the model id with each version number replaced by `#` (`gemini-3.7-flash` and `gemini-3.8-flash` are both `gemini-#-flash`); the check does not say which is newer;
+- names with a `thinking` level on a model the list marks as having no thinking support;
+- providers in the list that no name uses;
+- harnesses it skipped, and why.
+
+It prints JSON, or plain lines with `--text`. `--file <path>` reads another model file. It exits 0 when it ran, differences or not, and 2 for a bad argument or an unreadable or invalid model file.
