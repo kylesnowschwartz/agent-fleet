@@ -10,7 +10,7 @@
     {
       "name": "fleet",
       "source": "./",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "description": "Hand work to Codex as a native Claude Code subagent."
     }
   ]
