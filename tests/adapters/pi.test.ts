@@ -1,6 +1,6 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 import { pi } from '../../hooks/adapters/pi'
-import { arrange, ROOT, run, runTurn, type Spawn, split } from '../helpers'
+import { arrange, ROOT, run, runTurn, type Spawn, STEP, split } from '../helpers'
 
 type TestOn = Parameters<TestBody>[1]
 
@@ -268,4 +268,40 @@ test('any other pi failure keeps the raw exit and stderr', async ($, on) => {
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
   const { result } = await runTurn($)
   expect(result.answer).toContain('pi exited with 1.\nError: rate limited')
+})
+
+const PI_SPAWN = {
+  tool_use_id: 'toolu_pi_spawn',
+  subagentType: 'fleet:pi',
+  prompt: 'go',
+  description: 'd',
+  provider: { plugin: 'engine' as const, tier: 'core' as const },
+  parentModel: 'haiku',
+  background: true,
+  fork: false,
+}
+
+test("pi gets the agent's name in FLEET_AGENT_NAME on each turn and when the agent is continued", async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines))
+  on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
+  await $.agent.spawn({ ...PI_SPAWN, name: 'worker-a' })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  await run($)
+  await $.turn.start({ turnId: 't2', agentId: 'a1', text: 'again' })
+  await run($, { ...STEP, turnId: 't2', messageCount: 2 })
+  await $.agent.spawn({ ...PI_SPAWN, tool_use_id: 'toolu_pi_resume', prompt: 'more', resume: { agentId: 'a1' } })
+  await $.turn.start({ turnId: 't3', agentId: 'a1', text: 'more' })
+  await run($, { ...STEP, turnId: 't3', messageCount: 3 })
+  expect(spawns.map((s) => s.env)).toEqual([0, 1, 2].map(() => ({ PI_INBOX: INBOX, FLEET_AGENT_NAME: 'worker-a' })))
+})
+
+test('pi started for an agent with no name gets no FLEET_AGENT_NAME', async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines))
+  on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
+  await $.agent.spawn(PI_SPAWN)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  await run($)
+  expect(spawns[0]?.env).toEqual({ PI_INBOX: INBOX })
 })

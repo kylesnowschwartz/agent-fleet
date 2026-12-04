@@ -279,8 +279,12 @@ export const register: Register = (on, options) => {
         const terms = { harness: adapter.name, handback: handsBack(e), mode: e.permissionMode ?? 'default' }
         const kept = await recordOf(world, $, started.agentId)
         if (kept !== undefined && !kept.rebuilt)
-          await updateRecord(world, $, started.agentId, { ...terms, description: e.description || kept.description })
-        else await createRecord(world, $, started.agentId, { ...terms, description: e.description })
+          await updateRecord(world, $, started.agentId, {
+            ...terms,
+            description: e.description || kept.description,
+            ...(e.name ? { name: e.name } : {}),
+          })
+        else await createRecord(world, $, started.agentId, { ...terms, description: e.description, ...(e.name ? { name: e.name } : {}) })
       }
       return started
     } finally {

@@ -208,7 +208,7 @@ export async function* run(
   const named = description ? `${description} · ` : ''
   const model = shortModelOf(choice.model)
   const modelled = model ? `${model} · ` : ''
-  const request = adapter.start({
+  const started = adapter.start({
     choice,
     prompt,
     session,
@@ -220,6 +220,9 @@ export async function* run(
     installed,
     autoProfile: w.autoProfile,
   })
+  // A tool server the harness starts reads which agent it serves.
+  const agentName = w.records.get(agentId)?.name
+  const request = agentName ? { ...started, env: { ...started.env, FLEET_AGENT_NAME: agentName } } : started
   const s: RunState = {
     writer: new StepWriter(block),
     answeredBy: '',
