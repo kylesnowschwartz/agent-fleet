@@ -29,4 +29,5 @@ export type World = Steps &
     starting: Set<Promise<void>> // fleet spawns whose record is not written yet
     inboxes: Map<string, Inbox>
     activity: Map<string, Activity>
+    rows: Map<string, string> // a running fleet agent's words for its row in the agent list, drawn by the AgentRow hook
   }

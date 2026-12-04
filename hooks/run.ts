@@ -196,13 +196,16 @@ function take(s: RunState, c: Context, event: Norm): (TurnStepChunk | Mark)[] {
 export async function* run(
   w: World,
   adapter: Adapter,
-  $: Pick<EngineInterface, 'process' | 'clock' | 'plugin' | 'fs' | 'env' | 'ui'>,
+  $: Pick<EngineInterface, 'process' | 'clock' | 'plugin' | 'fs' | 'ui'>,
   { agentId, choice, prompt, signal, inbox, session, block = 0, guard, mode, installed, models = [], save, did }: RunInput,
 ): AsyncGenerator<TurnStepChunk | Mark, RunResult> {
-  const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
-  const row = async (text: string) => {
-    if (!home) return
-    await $.fs.write(`${home}/.claude/agent-fleet/rows/${agentId}.jsonl`, text).catch(() => {})
+  // The agent list's row for this agent draws these words (the AgentRow hook in register.ts); an empty row
+  // leaves the engine's own.
+  const row = (text: string) => {
+    if ((w.rows.get(agentId) ?? '') === text) return
+    if (text) w.rows.set(agentId, text)
+    else w.rows.delete(agentId)
+    $.ui.invalidate('ui.render')
   }
   const description = stepOf(w.records.get(agentId)?.description ?? '')
   const named = description ? `${description} · ` : ''
@@ -247,18 +250,18 @@ export async function* run(
   const c: Context = { w, agentId, adapter, type: `${$.plugin.name}:${adapter.name}`, ...(inbox ? { inbox } : {}) }
   const parse = adapter.events(session)
   const takeLine = (line: string) => parse(line).flatMap((event) => take(s, c, event))
-  const flushRow = async () => {
+  const flushRow = () => {
     if (!s.touched) return
     s.touched = false
     const activity = w.activity.get(agentId)
     if (activity === undefined) return
     const content = `fleet:${adapter.name} · ${modelled}${named}▸ ${activity.step} · ${activity.tools} ${activity.tools === 1 ? 'step' : 'steps'}`
-    await row(`${JSON.stringify({ id: agentId, content })}\n`)
+    row(content)
   }
   let buffer = ''
   let stderr = ''
   let failure = ''
-  await row('')
+  row('')
   const child = $.process.spawn(request)
   const pieces = child[Symbol.asyncIterator]()
   let timer: Timer | undefined
@@ -294,7 +297,7 @@ export async function* run(
       for (const line of lines) {
         const marks = takeLine(line)
         // Before the marks: a call ends the step, and the consumer may stop reading there.
-        await flushRow()
+        flushRow()
         yield* marks
       }
       // Asked without waiting: Esc, the time limit and an interrupt still reach the harness meanwhile.
@@ -358,7 +361,7 @@ export async function* run(
     w.activity.delete(agentId)
     // Its subagents ran in the harness: nothing more can come from them.
     closeChildren(w, agentId, stopped === undefined ? undefined : 'the harness run was stopped')
-    await row('')
+    row('')
     if (inbox) await closeInbox($, inbox, agentId, w.inboxes)
   }
   yield* closeOpen(

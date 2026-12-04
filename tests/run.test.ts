@@ -909,15 +909,6 @@ test('a refusal for an agent fleet has no record of says why it runs read-only, 
   expect(result.answer).not.toContain('plan mode')
 })
 
-test('a failed row file write leaves the run successful', async ($, on) => {
-  const clock = mock.clock(on)
-  arrange(on, [], split(relayLines([...OPEN, say('m1', 'all done'), ...done()])), 0, [], 'reject')
-  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
-  const { result } = await runTurn($)
-  await clock.settle()
-  expect(result.answer).toContain('all done')
-})
-
 test('an edit announces its diff path and the number of other files in its step input', async ($, on) => {
   arrange(
     on,

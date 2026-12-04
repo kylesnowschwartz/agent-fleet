@@ -150,6 +150,7 @@ export const register: Register = (on, options) => {
     others: new Set(),
     inboxes: new Map(),
     activity: new Map(),
+    rows: new Map(),
     channels: new Map(),
     nested: new Map(),
     spawns: new Map(),
@@ -348,6 +349,12 @@ export const register: Register = (on, options) => {
   )
   // The row shows the output already, all of it when expanded.
   on('ui.render', { component: 'ToolResult' }, (_, e, next) => (e.props.tool === world.tool ? { type: 'Box', children: [] } : next(e)))
+  // A running fleet agent's row in the agent list names its harness, model, task and latest step beside
+  // its name; the engine keeps its own columns. Every other agent's row is the engine's.
+  on('ui.render', { component: 'AgentRow' }, (_, e, next) => {
+    const label = world.rows.get(e.props.id)
+    return label ? next({ ...e, props: { ...e.props, label } }) : next(e)
+  })
 
   on('turn.step', async function* ($, e, next) {
     return yield* turnStep(world, $, e, next)

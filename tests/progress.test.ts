@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock, type TestBody, test } from 'claude-code/testing'
 import { drawCall, drawGroup, NO_OUTPUT } from '../hooks/acp/render'
 import { codex } from '../hooks/adapters/codex'
 import { shortModelOf, stepOf } from '../hooks/progress'
@@ -10,8 +10,38 @@ const START = { relay: 'session', sessionId: SID }
 const TOOL = { relay: 'interrupted' }
 const END = done()[0]
 const TEXT = say('m1', 'done')
-const ROW = '/home/u/.claude/agent-fleet/rows/a1.jsonl'
-const rows = (writes: Write[]) => writes.filter((write) => write.path === ROW).map((write) => write.text)
+type TestOn = Parameters<TestBody>[1]
+type TestApi = Parameters<TestBody>[0]
+
+const ENGINE = 'engine words'
+const AGENT = {
+  description: 'run the tests',
+  type: 'fleet:codex',
+  status: 'running',
+  kind: 'local_agent',
+  taskStatus: 'running',
+  label: ENGINE,
+  startTime: 0,
+  cwd: '/',
+  tokenCount: 0,
+  tokenSamples: [],
+  hasRow: true,
+  isHidden: false,
+}
+
+// Beneath the plugins, as the engine's own row: it draws the label the chain hands it.
+function engineRow(on: TestOn) {
+  on('ui.render', { component: 'AgentRow' }, (_, e) => ({ type: 'Text', children: [e.props.label] }) as never)
+}
+
+// The words an agent's row in the agent list shows beside its name.
+async function label($: TestApi, id = 'a1') {
+  const props = { ...AGENT, id, rowIds: [id] }
+  const drawn = (await $.ui.render({ surface: 'terminal', component: 'AgentRow', requestId: id, props } as never)) as unknown as {
+    children: string[]
+  }
+  return drawn.children[0]
+}
 
 async function spawn($: Parameters<typeof run>[0], description: string, prompt = 'run the tests') {
   await $.agent.spawn({
@@ -27,6 +57,7 @@ async function spawn($: Parameters<typeof run>[0], description: string, prompt =
 }
 
 test('a running fleet agent writes its latest step to its agent-panel row', async ($, on) => {
+  engineRow(on)
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
@@ -36,14 +67,13 @@ test('a running fleet agent writes its latest step to its agent-panel row', asyn
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
-  expect(writes.filter((write) => write.path === ROW).at(-1)?.text).toBe(
-    `${JSON.stringify({ id: 'a1', content: 'fleet:codex · run the tests · ▸ interrupted · 1 step' })}\n`,
-  )
+  expect(await label($)).toBe('fleet:codex · run the tests · ▸ interrupted · 1 step')
   release()
   await pending
 })
 
 test('a finished fleet agent clears its agent-panel row', async ($, on) => {
+  engineRow(on)
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
@@ -55,10 +85,11 @@ test('a finished fleet agent clears its agent-panel row', async ($, on) => {
   await clock.settle()
   release()
   await pending
-  expect(writes.filter((write) => write.path === ROW).at(-1)?.text).toBe('')
+  expect(await label($)).toBe(ENGINE)
 })
 
 test('a description with escape sequences reaches the row without control characters', async ($, on) => {
+  engineRow(on)
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
@@ -68,32 +99,31 @@ test('a description with escape sequences reaches the row without control charac
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
-  const content = (JSON.parse(writes.filter((write) => write.path === ROW).at(-1)?.text ?? '""') as { content: string }).content
+  const content = await label($)
   expect(content).toBe('fleet:codex · run[2J tests · ▸ interrupted · 1 step')
   expect(content).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/)
   release()
   await pending
 })
 
-test('a run starts by clearing its agent-panel row, before its first step', async ($, on) => {
+test("a run shows the engine's row until its first step", async ($, on) => {
+  engineRow(on)
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
-  const { release } = hold(on, spawns, writes, [START, TOOL], [TEXT, END])
+  const { release } = hold(on, spawns, writes, [START], [TOOL, TEXT, END])
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
   await spawn($, 'run the tests')
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
-  const rows = writes.filter((write) => write.path === ROW)
-  expect(rows[0]?.text).toBe('')
-  expect(rows[1]?.text).toContain('▸ interrupted')
+  expect(await label($)).toBe(ENGINE)
   release()
   await pending
 })
 
 test('an aborted run clears its agent-panel row', async () => {
-  const writes: Write[] = []
+  const drawn: string[] = []
   const stop = new AbortController()
   let stepped!: () => void
   const step = new Promise<void>((resolve) => {
@@ -101,11 +131,13 @@ test('an aborted run clears its agent-panel row', async () => {
   })
   const world = testWorld({ adapters: new Map([['codex', codex]]) })
   const $ = {
-    env: { get: async (name: string) => (name === 'HOME' ? '/home/u' : undefined) },
-    fs: {
-      write: async (path: string, text: string) => {
-        writes.push({ path, text })
-        if (text.includes('▸ interrupted')) stepped()
+    env: { get: async () => undefined },
+    fs: { write: async () => {} },
+    ui: {
+      invalidate: () => {
+        const row = world.rows.get('a1') ?? ''
+        drawn.push(row)
+        if (row.includes('▸ interrupted')) stepped()
       },
     },
     clock: { after: () => ({ cancel: () => {} }) },
@@ -139,10 +171,12 @@ test('an aborted run clears its agent-panel row', async () => {
   await step
   stop.abort()
   await pending
-  expect(rows(writes)).toEqual(['', expect.stringContaining('▸ interrupted'), ''])
+  expect(drawn).toEqual([expect.stringContaining('▸ interrupted'), ''])
+  expect(world.rows.has('a1')).toBe(false)
 })
 
 test('a run stopped at the time limit clears its agent-panel row', async ($, on) => {
+  engineRow(on)
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
@@ -152,10 +186,11 @@ test('a run stopped at the time limit clears its agent-panel row', async ($, on)
   await clock.settle()
   await clock.advance(30 * 60 * 1000)
   await pending
-  expect(rows(writes).slice(-2)).toEqual([expect.stringContaining('▸ interrupted'), ''])
+  expect(await label($)).toBe(ENGINE)
 })
 
 test('an empty description leaves out its agent-panel row segment', async ($, on) => {
+  engineRow(on)
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
@@ -165,25 +200,26 @@ test('an empty description leaves out its agent-panel row segment', async ($, on
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
-  const row = writes.filter((write) => write.path === ROW).at(-1)?.text ?? ''
-  expect((JSON.parse(row) as { content: string }).content).toBe('fleet:codex · ▸ interrupted · 1 step')
+  expect(await label($)).toBe('fleet:codex · ▸ interrupted · 1 step')
   release()
   await pending
 })
 
-test('with no home folder no agent-panel row is written', async ($, on) => {
+test("another agent's row is the engine's, untouched, while a fleet agent runs", async ($, on) => {
+  engineRow(on)
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
-  const { release } = hold(on, spawns, writes, [START, TOOL], [TEXT, END], { TMPDIR: '/tmp' })
+  const { release } = hold(on, spawns, writes, [START, TOOL], [TEXT, END])
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
   await spawn($, 'run the tests')
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
+  expect(await label($, 'other')).toBe(ENGINE)
+  expect(await label($)).toContain('▸ interrupted')
   release()
   await pending
-  expect(writes.some((write) => write.path.includes('/.claude/agent-fleet/rows/'))).toBe(false)
 })
 
 test('a step drops control characters, so a harness tool name cannot send escape sequences to the terminal', () => {
@@ -288,6 +324,7 @@ test('a run ended from outside while parked between pieces stops its harness', a
   const $ = {
     env: { get: async () => undefined },
     fs: { write: async () => {} },
+    ui: { invalidate: () => {} },
     clock: { after: () => ({ cancel: () => {} }) },
     process: {
       spawn: async function* () {
@@ -323,6 +360,7 @@ const CALL = {
 }
 
 test('a tool call is a step of the agent-panel row, and its row names the model the run started with', async ($, on) => {
+  engineRow(on)
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
@@ -332,14 +370,13 @@ test('a tool call is a step of the agent-panel row, and its row names the model 
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
-  expect(rows(writes).at(-1)).toBe(
-    `${JSON.stringify({ id: 'a1', content: 'fleet:codex · gpt-6.1-sol · run the tests · ▸ execute: gh repo list · 1 step' })}\n`,
-  )
+  expect(await label($)).toBe('fleet:codex · gpt-6.1-sol · run the tests · ▸ execute: gh repo list · 1 step')
   release()
   await pending
 })
 
 test('a row with no model leaves out its model segment', async ($, on) => {
+  engineRow(on)
   const clock = mock.clock(on)
   const spawns: Spawn[] = []
   const writes: Write[] = []
@@ -349,8 +386,7 @@ test('a row with no model leaves out its model segment', async ($, on) => {
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
-  const content = (JSON.parse(rows(writes).at(-1) ?? '""') as { content: string }).content
-  expect(content).toBe('fleet:codex · run the tests · ▸ execute: gh repo list · 1 step')
+  expect(await label($)).toBe('fleet:codex · run the tests · ▸ execute: gh repo list · 1 step')
   release()
   await pending
 })
