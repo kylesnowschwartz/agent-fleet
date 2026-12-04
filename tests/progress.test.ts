@@ -67,7 +67,7 @@ test('a running fleet agent writes its latest step to its agent-panel row', asyn
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
-  expect(await label($)).toBe('fleet:codex · run the tests · ▸ interrupted · 1 step')
+  expect(await label($)).toBe('run the tests · ▸ interrupted · 1 step')
   release()
   await pending
 })
@@ -100,7 +100,7 @@ test('a description with escape sequences reaches the row without control charac
   const pending = run($)
   await clock.settle()
   const content = await label($)
-  expect(content).toBe('fleet:codex · run[2J tests · ▸ interrupted · 1 step')
+  expect(content).toBe('run[2J tests · ▸ interrupted · 1 step')
   expect(content).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/)
   release()
   await pending
@@ -200,7 +200,7 @@ test('an empty description leaves out its agent-panel row segment', async ($, on
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
-  expect(await label($)).toBe('fleet:codex · ▸ interrupted · 1 step')
+  expect(await label($)).toBe('▸ interrupted · 1 step')
   release()
   await pending
 })
@@ -370,7 +370,7 @@ test('a tool call is a step of the agent-panel row, and its row names the model 
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
-  expect(await label($)).toBe('fleet:codex · gpt-6.1-sol · run the tests · ▸ execute: gh repo list · 1 step')
+  expect(await label($)).toBe('gpt-6.1-sol · run the tests · ▸ execute: gh repo list · 1 step')
   release()
   await pending
 })
@@ -386,7 +386,7 @@ test('a row with no model leaves out its model segment', async ($, on) => {
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: '' })
   const pending = run($)
   await clock.settle()
-  expect(await label($)).toBe('fleet:codex · run the tests · ▸ execute: gh repo list · 1 step')
+  expect(await label($)).toBe('run the tests · ▸ execute: gh repo list · 1 step')
   release()
   await pending
 })

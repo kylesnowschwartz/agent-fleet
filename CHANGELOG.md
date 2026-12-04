@@ -2,6 +2,10 @@
 
 Each release is a `chore: release <version>` commit; from 0.13.1 each also has a Git tag and a GitHub release.
 
+## 0.13.2 - 2026-12-04
+
+- A fleet agent's row shows the agent type once.
+
 ## 0.13.1 - 2026-12-04
 
 - A fleet agent's row in Claude Code's agent list gets its text from a render hook; the deprecated `subagentStatusLine` setting is removed.

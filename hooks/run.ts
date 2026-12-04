@@ -255,7 +255,7 @@ export async function* run(
     s.touched = false
     const activity = w.activity.get(agentId)
     if (activity === undefined) return
-    const content = `fleet:${adapter.name} · ${modelled}${named}▸ ${activity.step} · ${activity.tools} ${activity.tools === 1 ? 'step' : 'steps'}`
+    const content = `${modelled}${named}▸ ${activity.step} · ${activity.tools} ${activity.tools === 1 ? 'step' : 'steps'}`
     row(content)
   }
   let buffer = ''

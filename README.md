@@ -46,7 +46,7 @@ Use a fleet:codex agent with tools: read to summarize this project's README.md i
 | Writable: the default | Edits inside the project folder, in its sandbox, and asks you in a Claude Code dialog before going past it | Edits files and runs commands as you, and never asks |
 
 - Your prompts and the files a worker reads go to that worker's model provider.
-- fleet allows a plain `git add` or `git commit` from Codex without a dialog.
+- In the default permission mode, fleet allows a plain `git add` or `git commit` from Codex without a dialog.
 - [docs/permissions.md](docs/permissions.md) covers each permission mode, auto mode, and the limits of a read-only run.
 
 ## More
