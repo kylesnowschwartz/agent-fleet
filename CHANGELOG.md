@@ -1,0 +1,62 @@
+# Changelog
+
+Each release is a `chore: release <version>` commit; from 0.13.1 each also has a Git tag and a GitHub release.
+
+## 0.13.1 - 2026-12-04
+
+- A fleet agent's row in Claude Code's agent list shows the worker's model and latest step on Claude Code 2.1.323 and later.
+- The README covers install from GitHub, a first run and permissions; the reference pages are under `docs/`.
+- The plugin and marketplace descriptions name both Codex and pi.
+- The checks run on each push to `main` and each pull request, as well as daily.
+
+## 0.13.0 - 2026-12-04
+
+- The worker process gets the run's model in `FLEET_AGENT_MODEL`.
+
+## 0.12.0 - 2026-12-04
+
+- The worker process of a named agent gets that name in `FLEET_AGENT_NAME`.
+
+## 0.11.0 - 2026-11-30
+
+- A pi answer reports the run's summed token use.
+- A new worker is told to read `CLAUDE.md` when the project has no `AGENTS.md`.
+
+## 0.10.0 - 2026-11-30
+
+- A Codex model line of the form `provider/id` runs on that provider of the Codex config.
+
+## 0.9.0 and 0.9.1 - 2026-11-26
+
+- The hand-back records what the worker did: files changed, commands run, URLs fetched.
+- A `brief:` line puts a shared brief file before the prompt.
+- A message with no tools line runs writable.
+- Names whose model the harness no longer lists are left out of the agent description.
+- Read-only pi runs load no project `.pi` resources.
+
+## 0.8.0 and 0.8.1 - 2026-11-15
+
+- The model file is read at each agent start, so an edit needs no restart.
+- At session start fleet logs model file names whose id the harness no longer lists, and says when Codex is not signed in or pi is another major version.
+- `pnpm bump-version` sets every version field, and `pnpm check-version` checks they match.
+
+## 0.7.0 to 0.7.7 - 2026-11-13 to 2026-11-14
+
+- A model file names model and thinking-level combinations for each harness.
+- `/fleet:models` and `scripts/models-check.mjs` compare the model file with each harness's live model list.
+- The agent's row shows the model and each tool call.
+- A pi run with no credential for its provider says what to do.
+
+## 0.6.0 to 0.6.2 - 2026-11-13
+
+- The pi harness: `fleet:pi`.
+
+## 0.5.0 to 0.5.2 - 2026-11-13
+
+- The `fleet:delegate` skill tells Claude how to brief, steer and check a worker.
+- A new Codex session's first prompt opens with a short note from fleet.
+- Auto mode uses the default permission profile of the person's Codex config.
+
+## 0.1.1 to 0.4.0 - 2026-11-13
+
+- `fleet:codex`: the Codex CLI as a Claude Code subagent type, with tier words for models, a permission profile in auto mode, and a plain `git add` or `git commit` allowed without a dialog.

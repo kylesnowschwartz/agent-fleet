@@ -57,6 +57,7 @@ Use a fleet:codex agent with tools: read to summarize this project's README.md i
 | Your own names for a model and thinking level, and `/fleet:models` to check them | [docs/model-file.md](docs/model-file.md) |
 | Tests, local runs and releases | [docs/development.md](docs/development.md) |
 | Support for another CLI | [docs/adapters.md](docs/adapters.md) |
+| Changes in each release | [CHANGELOG.md](CHANGELOG.md) |
 | Bugs and requests | [GitHub issues](https://github.com/kylesnowschwartz/agent-fleet/issues) |
 
 ## Credit
