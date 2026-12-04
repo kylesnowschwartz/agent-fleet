@@ -220,9 +220,10 @@ export async function* run(
     installed,
     autoProfile: w.autoProfile,
   })
-  // A tool server the harness starts reads which agent it serves.
+  // A tool server the harness starts reads which agent it serves, and on which model.
   const agentName = w.records.get(agentId)?.name
-  const request = agentName ? { ...started, env: { ...started.env, FLEET_AGENT_NAME: agentName } } : started
+  const told = { ...(agentName ? { FLEET_AGENT_NAME: agentName } : {}), ...(choice.model ? { FLEET_AGENT_MODEL: choice.model } : {}) }
+  const request = Object.keys(told).length > 0 ? { ...started, env: { ...started.env, ...told } } : started
   const s: RunState = {
     writer: new StepWriter(block),
     answeredBy: '',

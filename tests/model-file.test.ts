@@ -5,7 +5,7 @@ import { codex } from '../hooks/adapters/codex'
 import { pi } from '../hooks/adapters/pi'
 import { MODEL_FILE, type NamedModels, parseModelFile } from '../hooks/model-file'
 import { descriptionOf, helpOf, modelOf } from '../hooks/prompt'
-import { arrange, lines, onRead, run, type Spawn, split } from './helpers'
+import { arrange, lines, onRead, run, type Spawn, STEP, split } from './helpers'
 
 type On = Parameters<TestBody>[1]
 
@@ -275,4 +275,21 @@ test('a codex model file entry with provider/id runs that provider, and is never
   await run($)
   expect(JSON.parse(spawns[0]?.env?.CODEX_CONFIG ?? '{}')).toEqual({ model_provider: 'daybreak', model: 'gpt-5.5' })
   expect(JSON.parse(spawns[0]?.env?.RELAY_CONFIG ?? '{}')).toEqual({ reasoning_effort: 'low' })
+})
+
+test("pi gets the run's resolved model in FLEET_AGENT_MODEL, from a model-file name or a full id, on every turn", async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, split(lines)).seed('a1', { harness: 'pi' })
+  await withFile($, on, FILE)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: deep\ngo' })
+  await run($)
+  await $.turn.start({ turnId: 't2', agentId: 'a1', text: 'again' })
+  await run($, { ...STEP, turnId: 't2', messageCount: 2 })
+  await $.turn.start({ turnId: 't3', agentId: 'a1', text: 'model: bedrock-open/us.moonshotai.kimi-k3.1\nmore' })
+  await run($, { ...STEP, turnId: 't3', messageCount: 3 })
+  expect(spawns.map((s) => s.env?.FLEET_AGENT_MODEL)).toEqual([
+    'google/gemini-2.5-pro',
+    'google/gemini-2.5-pro',
+    'bedrock-open/us.moonshotai.kimi-k3.1',
+  ])
 })

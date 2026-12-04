@@ -296,7 +296,7 @@ test("pi gets the agent's name in FLEET_AGENT_NAME on each turn and when the age
   expect(spawns.map((s) => s.env)).toEqual([0, 1, 2].map(() => ({ PI_INBOX: INBOX, FLEET_AGENT_NAME: 'worker-a' })))
 })
 
-test('pi started for an agent with no name gets no FLEET_AGENT_NAME', async ($, on) => {
+test('pi started for an agent with no name and no model gets neither FLEET_AGENT_NAME nor FLEET_AGENT_MODEL', async ($, on) => {
   const spawns: Spawn[] = []
   arrange(on, spawns, split(lines))
   on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
