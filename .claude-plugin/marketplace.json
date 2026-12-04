@@ -4,14 +4,14 @@
     "name": "Kyle Schwartz"
   },
   "metadata": {
-    "description": "Hand work to Codex as a Claude Code subagent type."
+    "description": "Run the Codex CLI and the pi CLI as Claude Code subagents."
   },
   "plugins": [
     {
       "name": "fleet",
       "source": "./",
       "version": "0.13.0",
-      "description": "Hand work to Codex as a native Claude Code subagent."
+      "description": "Hand work to the Codex CLI or the pi CLI as a native Claude Code subagent."
     }
   ]
 }

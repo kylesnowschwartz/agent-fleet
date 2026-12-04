@@ -1,11 +1,14 @@
 {
   "name": "fleet",
   "version": "0.13.0",
-  "description": "A Claude Code subagent type whose model steps run the Codex CLI, so agents show in Claude Code's agent list, stream live and take follow-ups.",
+  "description": "Run the Codex CLI and the pi CLI as Claude Code subagents: each agent shows in Claude Code's agent list, streams its steps and takes follow-up messages.",
   "author": {
     "name": "Kyle Schwartz"
   },
+  "homepage": "https://github.com/kylesnowschwartz/agent-fleet",
+  "repository": "https://github.com/kylesnowschwartz/agent-fleet",
   "license": "MIT",
+  "keywords": ["subagents", "codex", "pi", "delegation"],
   "types": "./types/index.d.ts",
   "userConfig": {
     "timeoutMinutes": {

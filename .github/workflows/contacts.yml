@@ -1,8 +1,11 @@
-# Daily check of fleet against the newest Claude Code, Codex CLI and pi: their flags, output formats and
+# Checks fleet on each push to main, on each pull request and daily, against the newest Claude Code, Codex CLI and pi: their flags, output formats and
 # the hook API. No secrets: every probe runs without a login and makes no model call.
 name: contacts
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   schedule:
     - cron: "17 18 * * *"
   workflow_dispatch:
