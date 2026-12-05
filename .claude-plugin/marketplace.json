@@ -10,7 +10,7 @@
     {
       "name": "fleet",
       "source": "./",
-      "version": "0.13.2",
+      "version": "0.13.3",
       "description": "Hand work to the Codex CLI or the pi CLI as a native Claude Code subagent."
     }
   ]
