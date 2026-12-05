@@ -212,7 +212,8 @@ export const register: Register = (on, options) => {
   // attachment no model reads. A harness that takes steers reads it at its own next step instead.
   // Only what the person typed (here, or from their phone): a notification, a peer's or a channel's
   // message rides the same attachment and is not theirs to steer with.
-  on('session.append', async ($, e, next) => {
+  // That attachment comes by the delivery door; an organization's security mod skips an unmatched hook.
+  on('session.append', { door: 'delivery' }, async ($, e, next) => {
     const inbox = e.agentId === undefined ? undefined : world.inboxes.get(e.agentId)
     const theirs = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
     if (inbox !== undefined && theirs && e.message.type === 'attachment' && e.message.name === 'queued_command') {

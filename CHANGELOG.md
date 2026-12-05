@@ -2,6 +2,10 @@
 
 Each release is a `chore: release <version>` commit; from 0.13.1 each also has a Git tag and a GitHub release.
 
+## 0.13.3 - 2026-12-05
+
+- On a machine where an organization's security mod runs first, a message typed to a running fleet agent no longer raises a "hook was skipped" notice: the hook listens only for delivery rows.
+
 ## 0.13.2 - 2026-12-04
 
 - A fleet agent's row shows the agent type once.

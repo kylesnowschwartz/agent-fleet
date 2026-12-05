@@ -94,7 +94,7 @@ const QUEUED = (agentId: string, text: string) => ({
     isMeta: true as const,
     content: [{ type: 'text' as const, text: TYPED(text) }],
   },
-  door: 'attachment' as const,
+  door: 'delivery' as const,
   origin: { kind: 'composer' as const },
   uuid: 'u1',
   agentId,
