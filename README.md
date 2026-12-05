@@ -2,9 +2,11 @@
 
 A Claude Code plugin that runs the [Codex CLI](https://github.com/openai/codex) and the [pi CLI](https://github.com/earendil-works/pi) as subagents. Claude writes the task, and Codex or pi does the work on its own models. Use it for a second opinion from another model family, or to run coding tasks in parallel. Each worker shows in Claude Code's agent list, streams its steps, and takes follow-up messages.
 
+![Claude Code starts a fleet:codex agent to review a file. The agent list under the prompt shows the Codex worker, its model, the step it is on and its token count.](docs/fleet-codex.png)
+
 Claude spends Claude tokens only to write the task and read the answer. The worker's model calls go to your Codex or pi account.
 
-**Default access:** a worker can edit files and run commands. A pi worker has your user account's access to files and commands, with no sandbox and no permission dialogs. See [Permissions](#permissions).
+**Default access:** a worker can edit files and run commands. A Codex worker edits inside the project folder, in Codex's sandbox, and asks you before it does more. A pi worker has your user account's access to files and commands, with no sandbox and no permission dialogs. See [Permissions](#permissions).
 
 ## Install
 
@@ -12,8 +14,8 @@ Claude spends Claude tokens only to write the task and read the answer. The work
 | --- | --- |
 | Claude Code | 2.1.336 or later |
 | Node.js | 22.18 or later, on PATH |
-| Codex, or pi below | The Codex CLI, signed in with `codex login`, and `npm` on PATH |
-| pi, or Codex above | `npm install -g @earendil-works/pi-coding-agent`, then `/login` inside `pi` |
+| Codex (or pi) | The Codex CLI, signed in with `codex login`, and `npm` on PATH |
+| pi (or Codex) | `npm install -g @earendil-works/pi-coding-agent`, then `/login` inside `pi` |
 
 Install Codex, pi, or both. Then run:
 
@@ -22,7 +24,7 @@ claude plugin marketplace add kylesnowschwartz/agent-fleet
 claude plugin install fleet@agent-fleet
 ```
 
-Restart Claude Code. fleet adds the agent type `fleet:codex` or `fleet:pi` for each CLI it finds on PATH at session start. The first Codex run uses npm to install the package that connects fleet to Codex, at a fixed version, into `~/.claude/agent-fleet/acp/`.
+Restart Claude Code. fleet adds the agent type `fleet:codex` or `fleet:pi` for each CLI it finds on PATH at session start. The first Codex run uses npm to install [codex-acp](https://github.com/agentclientprotocol/codex-acp), the package that connects fleet to Codex. It installs a fixed version into `~/.claude/agent-fleet/acp/`.
 
 ## First run
 
@@ -43,10 +45,10 @@ Use a fleet:codex agent with tools: read to summarize this project's README.md i
 | Run | Codex | pi |
 | --- | --- | --- |
 | Read-only: `tools: read`, or Claude Code's plan mode | Runs commands in a sandbox that blocks file changes | Has only read, grep, find and ls |
-| Writable: the default | Edits inside the project folder, in its sandbox, and asks you in a Claude Code dialog before going past it | Edits files and runs commands as you, and never asks |
+| Writable: the default | Edits inside the project folder, in Codex's sandbox. Asks you in a Claude Code dialog before it does more | Edits files and runs commands as you, and never asks |
 
 - Your prompts and the files a worker reads go to that worker's model provider.
-- In the default permission mode, fleet allows a plain `git add` or `git commit` from Codex without a dialog.
+- In Claude Code's default permission mode, fleet allows a plain `git add` or `git commit` from Codex without a dialog.
 - [docs/permissions.md](docs/permissions.md) covers each permission mode, auto mode, and the limits of a read-only run.
 
 ## More
