@@ -45,6 +45,7 @@ brief: <absolute path>
 
 - `model:` with a tier picks the newest listed model of that tier. With no model line, the agent runs the default tier. The agent type's description lists the tiers.
 - `model:` with a name from the person's model file picks that model and thinking level; the description lists the names, and a file default replaces the default tier.
+- For a pi name whose model pi lists, the description gives the model's context window and maximum output, such as `(164K context, 8K output; ...)`. Keep the brief and the files it names inside the context window, and ask for a report shorter than the maximum output. A Codex name, a tier word and a pi name on a provider pi does not list show no size.
 - With no option lines a worker can do everything its harness allows; leave `tools:` out for most work. `tools: read` is optional and makes the run read-only, for review or investigation.
 - `thinking:` sets the reasoning effort.
 
