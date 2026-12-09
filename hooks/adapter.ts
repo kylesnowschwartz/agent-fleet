@@ -5,6 +5,11 @@ export type { Ask, Mode, Norm, Usage } from './acp/norm'
 
 import type { Ask, Mode, Norm } from './acp/norm'
 
+// A model's context window and its longest answer, in tokens, as the harness prints them: 1.0M, 65.5K.
+export type ModelSize = { readonly context: string; readonly output: string }
+export type ModelSizes = Readonly<Record<string, ModelSize>>
+export const isSize = (value: unknown): value is string => typeof value === 'string' && /^\d+(\.\d+)?[KM]?$/.test(value)
+
 export type Adapter = {
   readonly name: string
   readonly bin: string
@@ -13,6 +18,8 @@ export type Adapter = {
   readonly catalogue: {
     readonly argv: readonly string[]
     ids(stdout: string): string[]
+    // Optional: each listed id's limits, for a harness whose list gives them.
+    sizes?(stdout: string): Record<string, ModelSize>
   }
   // Words a model line may give instead of an id, each with what it is for. A tier names the first
   // listed model that belongs to it: the catalogue lists the newest first.

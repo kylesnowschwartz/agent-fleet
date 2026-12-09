@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { isRecord } from './acp/json'
-import type { Adapter } from './adapter'
-import { cachedModels } from './models'
+import type { Adapter, ModelSizes } from './adapter'
+import { cachedModels, cachedSizes } from './models'
 import { descriptionOf, isModel } from './prompt'
 import { notActivePrompt } from './run'
 import type { World } from './world'
@@ -76,10 +76,16 @@ export async function readModelFile(
 }
 
 // The harness's agent type, with the model file's names in its description.
-export function registerAgent($: Pick<EngineInterface, 'agent'>, world: World, adapter: Adapter, models: readonly string[]) {
+export function registerAgent(
+  $: Pick<EngineInterface, 'agent'>,
+  world: World,
+  adapter: Adapter,
+  models: readonly string[],
+  sizes: ModelSizes,
+) {
   return $.agent.register({
     name: adapter.name,
-    description: descriptionOf(adapter, models, world.named.get(adapter.name)),
+    description: descriptionOf(adapter, models, world.named.get(adapter.name), sizes),
     prompt: notActivePrompt(adapter.name),
     // Agent: a harness's own subagents show as agents nested under this one (hooks/acp/children.ts).
     tools: [world.tool, 'Agent'],
@@ -98,6 +104,7 @@ export async function reloadModelFile($: Pick<EngineInterface, 'env' | 'fs' | 'u
   for (const line of file.skipped) $.ui.log(line)
   for (const name of world.registered) {
     const adapter = world.adapters.get(name)
-    if (adapter) await registerAgent($, world, adapter, await cachedModels($, adapter)).catch(() => undefined)
+    if (adapter)
+      await registerAgent($, world, adapter, await cachedModels($, adapter), await cachedSizes($, adapter)).catch(() => undefined)
   }
 }

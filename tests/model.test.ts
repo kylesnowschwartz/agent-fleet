@@ -1,6 +1,8 @@
 import type { AgentSpawnInput, SessionMessage } from 'claude-code'
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 import { codex } from '../hooks/adapters/codex'
+import { pi } from '../hooks/adapters/pi'
+import { cachedSizes, refreshModels } from '../hooks/models'
 import { helpOf } from '../hooks/prompt'
 
 type On = Parameters<TestBody>[1]
@@ -90,6 +92,45 @@ test('codex lists its models in its own order, model ids only', () => {
   })
   expect(codex.catalogue.ids(debug)).toEqual(['gpt-6.1-sol', 'gpt-6-luna'])
   expect(codex.catalogue.ids('not json')).toEqual([])
+})
+
+test('pi lists each model id with its context and max-out sizes, as printed', () => {
+  const table = `provider      model                    context  max-out  thinking  images
+bedrock-open  deepseek.v3.2            164K     8K       no        no
+google        gemini-3.8-flash         1.0M     65.5K    yes       yes
+google        gemini-no-limits         -        65.5K    yes       yes
+google        gemini-short-row
+`
+  expect(pi.catalogue.ids(table)).toEqual([
+    'bedrock-open/deepseek.v3.2',
+    'google/gemini-3.8-flash',
+    'google/gemini-no-limits',
+    'google/gemini-short-row',
+  ])
+  // A row with a cell that is not a size gives no size.
+  expect(pi.catalogue.sizes?.(table)).toEqual({
+    'bedrock-open/deepseek.v3.2': { context: '164K', output: '8K' },
+    'google/gemini-3.8-flash': { context: '1.0M', output: '65.5K' },
+  })
+  expect(pi.catalogue.sizes?.('')).toEqual({})
+})
+
+test('a refresh keeps the sizes the list gave; a stored value that is not a size is dropped', async () => {
+  const store = new Map<string, unknown>()
+  const table = 'provider model context max-out\ngoogle gemini-3.8-flash 1.0M 65.5K\n'
+  const $ = {
+    store: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) },
+    env: { get: async () => '/home/u' },
+    process: { run: async () => ({ exitCode: 0, stdout: table }) },
+  } as unknown as Parameters<typeof refreshModels>[0]
+  expect(await cachedSizes($, pi)).toEqual({})
+  expect(await refreshModels($, pi)).toEqual(['google/gemini-3.8-flash'])
+  expect(await cachedSizes($, pi)).toEqual({ 'google/gemini-3.8-flash': { context: '1.0M', output: '65.5K' } })
+  store.set('sizes.pi', { a: { context: 'big', output: '8K' }, b: 'x', c: { context: '200K', output: '8K' } })
+  expect(await cachedSizes($, pi)).toEqual({ c: { context: '200K', output: '8K' } })
+  // Codex's list gives no sizes.
+  expect(await refreshModels($, { ...codex, catalogue: { ...codex.catalogue, ids: () => ['gpt-6.1-sol'] } })).toEqual(['gpt-6.1-sol'])
+  expect(await cachedSizes($, codex)).toEqual({})
 })
 
 const SOL = JSON.stringify({ models: [{ slug: 'gpt-6.1-sol', visibility: 'list', priority: 1 }] })

@@ -2,7 +2,7 @@ import type { ExtensionAPI, JsonAgentSessionEvent } from '@earendil-works/pi-cod
 import type { Choice } from '../../types'
 import { cap, clip, compactionOutput, diffOf, diffRows, relative, tail } from '../acp/events'
 import { isRecord } from '../acp/json'
-import type { Adapter, Norm } from '../adapter'
+import { type Adapter, isSize, type Norm } from '../adapter'
 
 // Each line must fail to compile. If pnpm-workspace.yaml drops the package a type lives
 // in, the type silently stops checking anything and the line compiles: tsc then reports
@@ -131,6 +131,17 @@ export const pi = {
         .map((line) => line.trim().split(/\s+/))
         .filter((cells): cells is [string, string, ...string[]] => cells.length >= 2)
         .map(([provider, model]) => `${provider}/${model}`),
+    // A row whose context or max-out cell is not a size gives none.
+    sizes: (stdout: string) =>
+      Object.fromEntries(
+        stdout
+          .split('\n')
+          .slice(1)
+          .map((line) => line.trim().split(/\s+/))
+          .flatMap(([provider, model, context, output]) =>
+            isSize(context) && isSize(output) ? [[`${provider}/${model}`, { context, output }] as const] : [],
+          ),
+      ),
   },
   tools: {
     read: 'pi has only read, grep, find and ls: it cannot edit files or run commands.',

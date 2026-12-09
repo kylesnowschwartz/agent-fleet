@@ -24,6 +24,12 @@ const FILE = {
   },
   codex: { models: { review: { model: 'astra', thinking: 'high' }, sol: { model: 'gpt-6-luna' } } },
 }
+// Rows as pi --list-models prints them.
+const PI_TABLE = `provider      model                                    context  max-out  thinking  images
+bedrock-open  deepseek.v3.2                            164K     8K       no        no
+bedrock-open  us.moonshotai.kimi-k3.1                  1M       16.4K    yes       no
+google        gemini-3.8-flash                         1.0M     65.5K    yes       yes
+`
 const PI: NamedModels = FILE.pi
 const CODEX: NamedModels = FILE.codex
 
@@ -105,6 +111,41 @@ test("a name whose model the harness's list lacks is left out of the description
   // A tier word is never retired.
   expect(descriptionOf(codex, LISTED, CODEX)).toContain('review (astra), sol (gpt-6-luna)')
   expect(descriptionOf(codex, ['gpt-6.1-sol', 'gpt-6-astra'], CODEX)).toContain('Named models from the model file: review (astra).')
+})
+
+test("a name whose model the harness's list has shows that model's context and output sizes", () => {
+  const sizes = pi.catalogue.sizes?.(PI_TABLE) ?? {}
+  const named: NamedModels = {
+    models: {
+      kimi: { model: 'bedrock-open/us.moonshotai.kimi-k3.1', about: 'the first choice on Bedrock' },
+      fast: { model: 'google/gemini-3.8-flash' },
+      // pi runs a part of a listed id as that model, but the list has no row of this name: no size.
+      part: { model: 'google/gemini-3.8-fla', about: 'a part of an id' },
+      // No credential for this provider, so pi does not list it.
+      opus: { model: 'anthropic/claude-opus-5-5', about: 'complex coding' },
+    },
+  }
+  expect(descriptionOf(pi, pi.catalogue.ids(PI_TABLE), named, sizes)).toContain(
+    'Named models from the model file: kimi (1M context, 16K output; the first choice on Bedrock), fast (1M context, 65K output; google/gemini-3.8-flash), part (a part of an id), opus (complex coding).',
+  )
+  // No sizes read yet, or an empty list: no size.
+  expect(descriptionOf(pi, [], named)).toContain('kimi (the first choice on Bedrock), fast (google/gemini-3.8-flash)')
+  expect(descriptionOf(pi, [], named, {})).toContain('kimi (the first choice on Bedrock), fast (google/gemini-3.8-flash)')
+  // Sizes round down: a whole number from 10 up, one decimal below.
+  const odd = {
+    'google/gemini-3.8-flash': { context: '1.5M', output: '8.25K' },
+    'bedrock-open/us.moonshotai.kimi-k3.1': { context: '262.1K', output: '9' },
+  }
+  expect(descriptionOf(pi, [], named, odd)).toContain(
+    'kimi (262K context, 9 output; the first choice on Bedrock), fast (1.5M context, 8.2K output;',
+  )
+})
+
+test('a Codex name and a tier word show no size: its list gives none', () => {
+  expect('sizes' in codex.catalogue).toBe(false)
+  const description = descriptionOf(codex, LISTED, CODEX)
+  expect(description).toContain('review (astra), sol (gpt-6-luna)')
+  expect(description).not.toContain(' context, ')
 })
 
 test('a pi id that is part of a listed id, which pi resolves to that model, is not retired', () => {

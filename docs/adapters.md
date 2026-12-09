@@ -17,7 +17,7 @@ Steps:
    | `name` | The agent type's suffix: `fleet:<name>` |
    | `bin` | The CLI that must be on PATH at session start for the agent type to register |
    | `about` | The first sentence of the agent type's description |
-   | `catalogue` | The command that lists models, and `ids()` to parse its output |
+   | `catalogue` | The command that lists models, and `ids()` to parse its output; optional `sizes()` gives each id's context window and maximum output when the list has them |
    | `tiers` | Optional: tier words a `model:` line may give, each with what it is for, and `belongs()` to say whether a model id is in a tier; a tier picks the first matching id in `catalogue` order; `default` names the tier a first message with no model line runs, before the harness's own default |
    | `tools` | The values a `tools:` line may take, each with one sentence on what the worker can do under it; the first is the read-only one |
    | `thinking` | The values a `thinking:` line may take; empty refuses the line |

@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
-import type { Adapter } from './adapter'
+import { isRecord } from './acp/json'
+import { type Adapter, isSize, type ModelSize, type ModelSizes } from './adapter'
 import { isModel } from './prompt'
 
 // Each harness's own list, kept across sessions: a description names a model this person's harness
@@ -10,6 +11,18 @@ const key = (adapter: Pick<Adapter, 'name'>) => `models.${adapter.name}`
 export async function cachedModels($: Pick<EngineInterface, 'store'>, adapter: Pick<Adapter, 'name'>): Promise<string[]> {
   const stored = await $.store.get(key(adapter)).catch(() => undefined)
   return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []
+}
+
+const sizesKey = (adapter: Pick<Adapter, 'name'>) => `sizes.${adapter.name}`
+
+// The limits the harness's list gave for each id at the last refresh; none for a harness whose list gives none.
+export async function cachedSizes($: Pick<EngineInterface, 'store'>, adapter: Pick<Adapter, 'name'>): Promise<ModelSizes> {
+  const stored = await $.store.get(sizesKey(adapter)).catch(() => undefined)
+  if (!isRecord(stored)) return {}
+  const sizes: Record<string, ModelSize> = {}
+  for (const [id, size] of Object.entries(stored))
+    if (isRecord(size) && isSize(size.context) && isSize(size.output)) sizes[id] = { context: size.context, output: size.output }
+  return sizes
 }
 
 // A failed or empty listing keeps the last good one, and returns no list. Run from the home folder, so
@@ -26,5 +39,7 @@ export async function refreshModels(
   const ids = [...new Set(adapter.catalogue.ids(listed.stdout).filter(isModel))]
   if (ids.length === 0) return undefined
   await $.store.set(key(adapter), ids)
+  const sizes = adapter.catalogue.sizes?.(listed.stdout)
+  if (sizes) await $.store.set(sizesKey(adapter), sizes)
   return ids
 }

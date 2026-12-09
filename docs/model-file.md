@@ -32,6 +32,20 @@ At session start, at most once a day per harness, fleet compares the file's ids 
 
 When the harness's cached model list is not empty, the agent type's description leaves out each name whose id that list lacks, by the same rule. A run that names one still goes to the harness.
 
+## Model sizes in the description
+
+`pi --list-models` prints each model's context window and maximum output, in tokens. fleet keeps both from the list it fetches in the background at session start. In the pi agent type's description, a name whose `model` is an id in that list shows them before its `about` text:
+
+```
+kimi (1M context, 16K output; the first choice on Bedrock)
+```
+
+- A size is rounded down: to a whole number from 10 up (`65.5K` shows as `65K`), and to one decimal below 10.
+- A name shows no size when the list lacks its `model`: pi lists only providers it has a credential for, and a part of an id that pi resolves to a listed model is not an id in the list. fleet never estimates a size.
+- The sizes are those of the last list fetched before the session started, so the first session after pi gains a provider shows none for it.
+- A Codex name or tier word shows no size: `codex debug models` gives none.
+- Text in `about` is shown as written, so a size typed there appears beside the listed one.
+
 `/fleet:models` runs `node scripts/models-check.mjs`, shows the differences, and edits the model file only for the changes you choose. The script alone changes no file. For each harness in the model file whose CLI is on PATH, it runs the harness's model list command (`pi --list-models`, `codex debug models`) and reports:
 
 - names whose model is not in the list (a Codex tier word is not checked);

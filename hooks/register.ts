@@ -7,7 +7,7 @@ import { respond, textChunks } from './handback'
 import { HARNESSES } from './harnesses'
 import { type NamedModels, registerAgent, reloadModelFile } from './model-file'
 import { refreshAndCheckModels } from './model-freshness'
-import { cachedModels } from './models'
+import { cachedModels, cachedSizes } from './models'
 import { defaultModel, modelOf, promptOf } from './prompt'
 import { createRecord, recordOf, updateRecord } from './record'
 import { sendMessage, steer, typed } from './steer'
@@ -192,7 +192,7 @@ export const register: Register = (on, options) => {
       const models = await cachedModels($, adapter)
       void refreshAndCheckModels($, world, adapter)
       world.registered.add(adapter.name)
-      await registerAgent($, world, adapter, models)
+      await registerAgent($, world, adapter, models, await cachedSizes($, adapter))
     }
     return started
   })

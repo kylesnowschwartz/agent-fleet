@@ -1,4 +1,4 @@
-import { type HelpAdapter, type PromptAdapter, type TierAdapter, toolModes } from './adapter'
+import { type HelpAdapter, type ModelSize, type ModelSizes, type PromptAdapter, type TierAdapter, toolModes } from './adapter'
 import type { NamedModels } from './model-file'
 import { retiredIds } from './retired'
 
@@ -130,10 +130,22 @@ export function promptOf(text: string, adapter: PromptAdapter): PromptSpec {
 
 // models: the harness's own list, best or default first; empty until fleet has read it once.
 // The model file's names, each with what it is for, or its model when the file says nothing.
-const namedText = (named: NamedModels) =>
+// sizes: the limits the harness's list gives, by model id. A name whose model that list has, whole, shows
+// them first; any other name shows none.
+const namedText = (named: NamedModels, sizes: ModelSizes = {}) =>
   Object.entries(named.models)
-    .map(([name, entry]) => `${name} (${entry.about ?? entry.model})`)
+    .map(([name, entry]) => {
+      const size = Object.hasOwn(sizes, entry.model) ? sizes[entry.model] : undefined
+      return `${name} (${size ? `${sizeText(size)}; ` : ''}${entry.about ?? entry.model})`
+    })
     .join(', ')
+// Rounded down, so a brief sized to it fits: a whole number from 10 up (65.5K is 65K), one decimal below (1.5M).
+const rounded = (size: string) => {
+  const [, number = '', unit = ''] = /^([\d.]+)(.*)$/.exec(size) ?? []
+  const value = Number(number)
+  return `${value >= 10 ? Math.floor(value) : Math.floor(value * 10) / 10}${unit}`
+}
+const sizeText = (size: ModelSize) => `${rounded(size.context)} context, ${rounded(size.output)} output`
 const hasNames = (named: NamedModels | undefined): named is NamedModels => named !== undefined && Object.keys(named.models).length > 0
 
 export function helpOf(adapter: HelpAdapter, models: readonly string[], named?: NamedModels): string {
@@ -186,7 +198,7 @@ function listedNames(adapter: TierAdapter, models: readonly string[], named: Nam
   return { ...(named.default && Object.hasOwn(listed, named.default) ? { default: named.default } : {}), models: listed }
 }
 
-export function descriptionOf(adapter: HelpAdapter, models: readonly string[], given?: NamedModels): string {
+export function descriptionOf(adapter: HelpAdapter, models: readonly string[], given?: NamedModels, sizes?: ModelSizes): string {
   const named = listedNames(adapter, models, given)
   const tools = `\`tools: ${toolModes(adapter).join('|')}\``
   const top = models[0] ? [`\`model: ${models[0]}\``, tools] : [tools]
@@ -196,7 +208,7 @@ export function descriptionOf(adapter: HelpAdapter, models: readonly string[], g
     ? ` A model line may give a tier instead, which picks the newest listed model of that tier; tiers are ${tierText(adapter)}.${adapter.tiers.default && !given?.default ? ` No model line: the newest listed ${adapter.tiers.default} model.` : ''}`
     : ''
   const names = hasNames(named)
-    ? ` Named models from the model file: ${namedText(named)}.${named.default ? ` No model line: ${named.default}.` : ''}`
+    ? ` Named models from the model file: ${namedText(named, sizes)}.${named.default ? ` No model line: ${named.default}.` : ''}`
     : ''
   const when =
     ' Use it for work that benefits from a different model family, or to run coding slices in parallel without spending your own model.'
