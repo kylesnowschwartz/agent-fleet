@@ -2,6 +2,10 @@
 
 Each release is a `chore: release <version>` commit; from 0.13.1 each also has a Git tag and a GitHub release.
 
+## 0.14.0 - 2026-12-10
+
+- The pi agent type's description shows the context window and maximum output of each model file name whose model `pi --list-models` lists, such as `kimi (1M context, 16K output; ...)`. Codex names and tier words show none.
+
 ## 0.13.3 - 2026-12-05
 
 - On a machine where an organization's security mod runs first, a message typed to a running fleet agent no longer raises a "hook was skipped" notice: the hook listens only for delivery rows.
