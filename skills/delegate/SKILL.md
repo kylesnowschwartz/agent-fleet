@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: "This skill should be loaded before starting a fleet:codex agent, or any fleet agent. It covers how to brief the worker, set its option lines, pick a model tier, steer it, and check what it hands back."
+description: "This skill should be loaded before starting a fleet:codex agent, or any fleet agent. It covers how to brief the worker, set its option lines, pick a model, steer it, and check what it hands back."
 ---
 
 # Delegating to a fleet agent
@@ -43,7 +43,7 @@ thinking: <level>
 brief: <absolute path>
 ```
 
-- `model:` with a tier picks the newest listed model of that tier. With no model line, the agent runs the default tier. The agent type's description lists the tiers.
+- `model:` with a tier picks the newest listed model of that tier. With no model line, the agent runs the default tier. The agent type's description lists the tiers. Which model to pick is under "Choose the model".
 - `model:` with a name from the person's model file picks that model and thinking level; the description lists the names, and a file default replaces the default tier.
 - For a pi name whose model pi lists, the description gives the model's context window and maximum output, such as `(164K context, 8K output; ...)`. Keep the brief and the files it names inside the context window, and ask for a report shorter than the maximum output. A Codex name, a tier word and a pi name on a provider pi does not list show no size.
 - With no option lines a worker can do everything its harness allows; leave `tools:` out for most work. `tools: read` is optional and makes the run read-only, for review or investigation.
@@ -58,11 +58,22 @@ Your slice: the parser in src/parse.ts.
 
 A prompt of only `fleet-help` lists the options without running a worker.
 
+## Choose the model
+
+Choose the model by the work, for every harness:
+
+- Work that needs judgement, reasoning, design or review runs on the most capable model offered. For Codex that is the frontier tier. For pi it is the most capable model of the family wanted, as the description's text for each name says.
+- A lesser model runs only clear, fully specified mechanical work: the brief gives explicit steps and leaves no decision to the worker.
+- A specialised model runs the task it is for, such as image generation or security review, when the description names one.
+- When unsure whether work is mechanical, it is not: use the most capable model.
+
+With no model line, a worker runs the model file's default, else the default tier, which can be a lesser model. Check the description's `No model line:` text, and add a model line when the work needs more.
+
 ## Choose a Codex tier
 
-- Fast tier: mechanical, fully specified edits only. Give it explicit steps, including the commit. It can stop at a sandbox error instead of requesting approval, or leave a commit undone.
-- Balanced and workhorse tiers: ordinary coding.
-- Frontier tier: the hardest work.
+- Frontier tier: any work that needs judgement, reasoning, design or review.
+- Workhorse and balanced tiers: fully specified mechanical coding only.
+- Fast tier: small, fully specified mechanical edits only. Give it explicit steps, including the commit. It can stop at a sandbox error instead of requesting approval, or leave a commit undone.
 
 ## Steer a running worker
 
