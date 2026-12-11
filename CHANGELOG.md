@@ -2,6 +2,12 @@
 
 Each release is a `chore: release <version>` commit; from 0.13.1 each also has a Git tag and a GitHub release.
 
+## 0.15.0 - 2026-12-11
+
+- Each agent type's description states how to pick a model: the most capable model for work that needs judgement, reasoning, design or review, a lesser model only for clear, fully specified mechanical work, and a specialised model when the task needs one.
+- The Codex tier texts name `astra` for work that needs judgement, and `luna`, `terra` and `sol` for fully specified mechanical work only. The default tier is unchanged.
+- The `fleet:delegate` skill has a "Choose the model" section for every harness.
+
 ## 0.14.0 - 2026-12-10
 
 - The pi agent type's description shows the context window and maximum output of each model file name whose model `pi --list-models` lists, such as `kimi (1M context, 16K output; ...)`. Codex names and tier words show none.
