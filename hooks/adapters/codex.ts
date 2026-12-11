@@ -77,7 +77,7 @@ export function codexModel(model: string | undefined): { provider?: string; id?:
   return { provider, id }
 }
 
-// One CODEX_CONFIG: the read-only guard's switches and the chosen provider, neither dropped.
+// One environment: the read-only guard's CODEX_CONFIG switches and CODEX_PATH, and the chosen provider, none dropped.
 function sessionConfig(guard: Readonly<Record<string, string>> | undefined, provider?: string, id?: string) {
   const guarded: Record<string, unknown> = guard?.CODEX_CONFIG ? JSON.parse(guard.CODEX_CONFIG) : {}
   if (provider === undefined) return guard
@@ -97,6 +97,11 @@ export const CODEX_READ_ONLY_NOTE = [
   'When the sandbox blocks a command, do not work around it by writing somewhere else; say what you could not do.',
   'Stay inside the folder you were given.',
   REPORT_BLOCKS,
+].join(' ')
+// Codex skips AGENTS.md in a folder it does not trust.
+export const CODEX_PROJECT_CONFIG_OFF_NOTE = [
+  "Codex did not load this project's .codex config or its AGENTS.md files for this run.",
+  'Before you start, read AGENTS.md in the working folder and in each folder above it, up to the root of the repository.',
 ].join(' ')
 
 export const codex = {
@@ -148,14 +153,14 @@ export const codex = {
     },
   },
   // codex-acp trusts the working folder, overriding any config (hard-coded in its createSessionConfig),
-  // so codex loads a project's .codex/config.toml, whose MCP servers and hooks run outside the
-  // sandbox (reproduced: a project MCP server ran during a read-only run). A read-only run is refused
-  // under one.
-  unsafeReadOnly: {
+  // so codex would load a project's .codex/config.toml, whose MCP servers, hooks and exec policies run
+  // outside the sandbox. Under one, a read-only run reaches codex through relay/codex-untrusted.mjs,
+  // which marks the folder untrusted, and codex leaves the project's config switched off.
+  projectConfig: {
     folder: '.codex',
     harmless: [],
     own: true,
-    why: "codex-acp trusts the working folder, so codex would load this project's .codex config, whose MCP servers and hooks run outside its sandbox",
+    env: (root) => ({ CODEX_PATH: `${root}/relay/codex-untrusted.mjs` }),
   },
   // MCP servers run outside Codex's sandbox (openai/codex#7635), so a read-only run lists them and
   // switches each off, with plugins, in the session config codex-acp merges (CODEX_CONFIG).
@@ -198,7 +203,8 @@ export const codex = {
       ...(env ? { env } : {}),
     })
   },
-  workerNote: (readOnly) => (readOnly ? CODEX_READ_ONLY_NOTE : CODEX_WORKER_NOTE),
+  workerNote: (readOnly, projectConfigOff) =>
+    [readOnly ? CODEX_READ_ONLY_NOTE : CODEX_WORKER_NOTE, ...(projectConfigOff ? [CODEX_PROJECT_CONFIG_OFF_NOTE] : [])].join(' '),
   // Its sandbox keeps .git read-only, so a worker committing its own work would ask twice per commit.
   allowsUnasked: (ask) => ask.command !== undefined && plainGitWrite(ask.command),
   events: () => relayEvents(),

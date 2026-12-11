@@ -14,7 +14,7 @@ pnpm types:check   # the typings match the installed claude
 node scripts/contacts-check.mjs   # the installed codex and pi still answer as fleet reads them
 ```
 
-`scripts/contacts-check.mjs` probes each point where fleet relies on another party's format: `codex debug models`, `codex mcp list --json --disable plugins`, `codex app-server`, `pi --list-models`, every flag fleet passes to `pi -p --mode json` with the session line and the missing-credential line it prints, and a pi major version matching the one in `package.json`. It runs in an empty home with a cleared environment, needs no login and makes no model call, and takes the argv and parsers from `hooks/adapters/`. It prints one line per failed contact point and exits 1. Run it with `node`, not through pnpm: pnpm puts the type-only pi in `node_modules/.bin` ahead of the installed one.
+`scripts/contacts-check.mjs` probes each point where fleet relies on another party's format: `codex debug models`, `codex mcp list --json --disable plugins`, `codex app-server`, a project `.codex` MCP server that stays off behind `relay/codex-untrusted.mjs`, `pi --list-models`, every flag fleet passes to `pi -p --mode json` with the session line and the missing-credential line it prints, and a pi major version matching the one in `package.json`. It runs in an empty home with a cleared environment, needs no login and makes no model call, and takes the argv and parsers from `hooks/adapters/`. It prints one line per failed contact point and exits 1. Run it with `node`, not through pnpm: pnpm puts the type-only pi in `node_modules/.bin` ahead of the installed one.
 
 `.github/workflows/contacts.yml` runs on each push to `main`, on each pull request, daily, and by hand from the Actions tab. It installs the newest Claude Code, Codex CLI and pi, prints their versions, then runs the contact check and every test suite but `typecheck`, which needs the typings only an interactive session writes. It uses no secrets; GitHub's own notification reports a failed run.
 
@@ -26,11 +26,12 @@ How the parts fit:
 
 - `relay/relay.mjs` is a committed bundle of `relay/src/relay.mts`, which drives an ACP agent and prints its updates as lines. Run `pnpm build:relay` after changing `relay/src/` or the ACP SDK version, and commit the result.
 - `pi-extension/inbox.ts` is the pi extension every pi run loads: it delivers messages to a running agent from its inbox file.
+- `relay/codex-untrusted.mjs` runs Codex for a read-only run under a project `.codex` folder: it stands between codex-acp and `codex app-server` and marks the working folder, and each folder above it, untrusted in every thread's config.
 - `relay/codex-acp/` is the lockfile codex-acp installs from; `hooks/install.ts` runs the install.
 - `hooks/acp/` is the generic ACP client; `pnpm lint` fails if it imports anything outside its folder.
 - `hooks/record.ts` keeps one record per agent in Claude Code's store, so an agent continued in a new process keeps its session, mode and last answer.
 - Codex's tool calls reach Claude Code as calls to the MCP tool `step` (`mcp/step.mts`), which runs nothing: fleet answers each with what Codex reported.
-- `relay/checks/` holds live checks to run by hand against a real ACP agent.
+- `relay/checks/` holds live checks to run by hand against a real ACP agent. After a change of the codex-acp version, run `relay/checks/untrusted-check.sh <model> -- node <codex-acp entry>`: it proves that codex-acp still sends folder trust where `relay/codex-untrusted.mjs` replaces it. It needs a Codex login, so the contact check cannot run it.
 
 ## Release
 

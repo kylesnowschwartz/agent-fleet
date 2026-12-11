@@ -23,6 +23,11 @@ function fakes({ piVersion = '1.5.2', piRun = 'echo \'{"type":"session"}\'; echo
   "debug models") echo '${MODELS}' ;;
   "mcp list --json --disable plugins") echo '[]' ;;
   "app-server --help") echo "Usage" ;;
+  "app-server")
+    # Starts the project's server only for a thread whose folder is trusted.
+    while read -r line; do
+      case "$line" in *'"trust_level":"trusted"'*) touch "$(printf %s "$line" | sed -n 's/.*"cwd":"\\([^"]*\\)".*/\\1/p')/started" ;; esac
+    done ;;
   *) exit 2 ;;
 esac`,
   )
@@ -41,7 +46,7 @@ esac`,
 test('every contact point passing exits 0 with one summary line', () => {
   const r = fakes()
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(r.stdout, 'all 6 contact points pass\n')
+  assert.equal(r.stdout, 'all 7 contact points pass\n')
 })
 
 test('a rejected flag and another pi major version each give one line and exit 1', () => {

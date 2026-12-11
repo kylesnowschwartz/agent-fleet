@@ -2,6 +2,12 @@
 
 Each release is a `chore: release <version>` commit; from 0.13.1 each also has a Git tag and a GitHub release.
 
+## 0.16.0 - 2026-12-12
+
+- A read-only Codex run (`tools: read`, or plan mode) starts in a folder that holds a project `.codex` folder, where it was refused before. fleet marks the working folder and each folder above it untrusted for that run, so Codex leaves the project's config, MCP servers, hooks and exec policies switched off.
+- In such a run Codex also skips the project's `AGENTS.md` files, so the worker's first prompt tells it to read them.
+- The contact check proves on the installed Codex that a project MCP server stays off in an untrusted folder.
+
 ## 0.15.0 - 2026-12-11
 
 - Each agent type's description states how to pick a model: the most capable model for work that needs judgement, reasoning, design or review, a lesser model only for clear, fully specified mechanical work, and a specialised model when the task needs one.

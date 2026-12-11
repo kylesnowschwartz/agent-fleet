@@ -22,16 +22,17 @@ export const CLAUDE_MD_POINTER =
 
 // The note opens a new harness session only: a follow-up or a resumed session already has it, and a
 // slash command must stay first to run; an empty message stays empty. onlyClaudeMd: the session folder
-// holds CLAUDE.md and no AGENTS.md.
+// holds CLAUDE.md and no AGENTS.md. projectConfigOff: the run keeps the project's harness config from loading.
 export function notedPrompt(
   adapter: Pick<Adapter, 'workerNote'>,
   task: string,
   newSession: boolean,
   readOnly: boolean,
   onlyClaudeMd = false,
+  projectConfigOff = false,
 ): string {
   if (!newSession || task === '' || task.startsWith('/')) return task
-  const parts = [adapter.workerNote?.(readOnly), onlyClaudeMd ? CLAUDE_MD_POINTER : undefined].filter(Boolean)
+  const parts = [adapter.workerNote?.(readOnly, projectConfigOff), onlyClaudeMd ? CLAUDE_MD_POINTER : undefined].filter(Boolean)
   return parts.length > 0 ? `${parts.join(' ')}${WORKER_NOTE_BREAK}${task}` : task
 }
 
@@ -108,11 +109,13 @@ async function foundAbove(
   return 'unchecked'
 }
 
-// A guard that cannot prove a read-only run safe refuses it; the string says why.
+// A guard that cannot prove a read-only run safe refuses it; the string says why. It runs in the root
+// folder, where no project config applies: what it lists is the person's own, which is all a run with
+// its project config kept from loading has. A switch for a server that run lacks would stop it.
 async function readOnlyGuard($: Engine, adapter: Adapter): Promise<Readonly<Record<string, string>> | string | undefined> {
   const guard = adapter.readOnlyGuard
   if (!guard) return undefined
-  const listed = await $.process.run(guard.argv, { timeoutMs: 15_000 }).catch(() => undefined)
+  const listed = await $.process.run(guard.argv, { timeoutMs: 15_000, cwd: '/' }).catch(() => undefined)
   return (listed?.exitCode === 0 ? guard.env(listed.stdout) : undefined) ?? guard.why
 }
 
@@ -306,26 +309,21 @@ async function begin(
     : 'To run it anyway, start a new agent with `tools: write`, outside plan mode; or ask a harness that can enforce read-only.'
   // Plan mode is read-only whatever tools line the prompt carries.
   const chosen: Choice = mode === 'plan' ? { ...merged, tools: readOnlyTools(adapter) } : merged
-  const unsafe = chosen.tools === 'read' ? adapter.unsafeReadOnly : undefined
-  const ownHome = unsafe?.own ? (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) : undefined
-  const own = ownHome ? (await $.fs.stat(`${ownHome}/${unsafe?.folder}`, { resolve: true }).catch(() => undefined))?.realPath : undefined
-  const found = unsafe ? await foundAbove($, unsafe.folder, unsafe.harmless, own) : undefined
-  if (unsafe && found) {
-    const refused =
-      found === 'unchecked'
-        ? `${adapter.name} cannot run read-only here: this folder and those above it could not all be checked for ${unsafe.folder}, and ${unsafe.why}. ${anyway}`
-        : `${adapter.name} cannot run read-only here: ${unsafe.why} (${found}). ${anyway}`
+  const project = chosen.tools === 'read' ? adapter.projectConfig : undefined
+  const ownHome = project?.own ? (await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) : undefined
+  const own = ownHome ? (await $.fs.stat(`${ownHome}/${project?.folder}`, { resolve: true }).catch(() => undefined))?.realPath : undefined
+  // A folder that could not be checked counts as found.
+  const projectConfigOff = project !== undefined && (await foundAbove($, project.folder, project.harmless, own)) !== undefined
+  const listed = chosen.tools === 'read' ? await readOnlyGuard($, adapter) : undefined
+  if (typeof listed === 'string') {
+    const refused = `${adapter.name} cannot run read-only here: ${listed}. ${anyway}`
     return refused
   }
-  const guard = chosen.tools === 'read' ? await readOnlyGuard($, adapter) : undefined
-  if (typeof guard === 'string') {
-    const refused = `${adapter.name} cannot run read-only here: ${guard}. ${anyway}`
-    return refused
-  }
+  const guard = project && projectConfigOff ? { ...listed, ...project.env($.plugin.root) } : listed
   const newSession = record.session === undefined
   const present = async (file: string) => (await $.fs.stat(file).catch(() => undefined)) !== undefined
   const onlyClaudeMd = newSession && (await present('CLAUDE.md')) && !(await present('AGENTS.md'))
-  const prompt = notedPrompt(adapter, task, newSession, chosen.tools === 'read', onlyClaudeMd)
+  const prompt = notedPrompt(adapter, task, newSession, chosen.tools === 'read', onlyClaudeMd, projectConfigOff)
   const ready = await relayReady(w, $, adapter, w.latest.has(adapter.name))
   if (typeof ready === 'string') return ready
   // Only this run's answer may answer a later step that runs nothing: an aborted run leaves none.

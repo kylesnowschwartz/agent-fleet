@@ -2,7 +2,7 @@
 
 What a worker can do depends on its harness (Codex or pi), on Claude Code's permission mode when the agent starts, and on the `tools:` line.
 
-- **Read-only** (plan mode, or `tools: read`): Codex runs in its read-only sandbox with every MCP server and plugin switched off. It refuses to run when the working folder, or a folder above it, holds a `.codex` folder other than your own `~/.codex`, since Codex would load that folder's config as trusted.
+- **Read-only** (plan mode, or `tools: read`): Codex runs in its read-only sandbox with every MCP server and plugin switched off. When the working folder, or a folder above it, holds a `.codex` folder other than your own `~/.codex`, fleet marks those folders untrusted for the run, so Codex leaves the project's config, MCP servers, hooks and exec policies switched off. Codex then also skips the project's `AGENTS.md` files, so the first prompt tells the worker to read them. The run is refused only when Codex cannot list your own MCP servers for fleet to switch off.
 - **Otherwise:** Codex works in its workspace sandbox and asks before going past it. Codex also edits outside a Git repository.
 - A Codex question shows in Claude Code's dialog with only a one-time allow and a deny, so no approval outlives the run. No answer, or `claude -p`, is a deny. Bypass mode approves every question; don't-ask mode denies every one.
 - Codex's sandbox keeps `.git` read-only, so it asks before each `git add` and `git commit`. In the default mode fleet allows a plain `git add` or `git commit` once without asking you, and shows it as a step. Anything else is asked: `--amend`, any option before the subcommand, shell operators or substitution, and every other git write.

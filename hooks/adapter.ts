@@ -36,10 +36,17 @@ export type Adapter = {
   readonly usageReports: 'each-call' | 'context-size'
   // Optional: why a resolved model value cannot run, in plain words; turn.ts refuses the message with it.
   modelRefused?(model: string): string | undefined
-  // A folder that voids read-only when found in the working folder or any folder above it, unless
-  // it holds only the `harmless` entries: the harness loads code from it before any permission applies.
+  // A folder of project config the harness loads code from before any permission applies. A read-only
+  // run that finds one in the working folder or any folder above it, holding more than the `harmless`
+  // entries, or that cannot check them all, runs with `env`, which keeps that config from loading;
+  // root is the plugin's folder. workerNote is told.
   // own: the person's own ~/<folder> is their config, not a project's, and does not count.
-  readonly unsafeReadOnly?: { readonly folder: string; readonly harmless: readonly string[]; readonly why: string; readonly own?: boolean }
+  readonly projectConfig?: {
+    readonly folder: string
+    readonly harmless: readonly string[]
+    readonly own?: boolean
+    env(root: string): Record<string, string>
+  }
   // What a read-only run runs first, and the environment its output requires: when the harness cannot
   // prove it, turn.ts refuses the run. env returns undefined when the output does not prove it.
   readonly readOnlyGuard?: {
@@ -72,7 +79,8 @@ export type Adapter = {
     autoProfile?: string // the codexAutoProfile setting, validated; undefined when empty
   }): ProcessSpawnRequest
   // Put before the first prompt of an agent's harness session: how to behave in this harness's sandbox.
-  workerNote?(readOnly: boolean): string
+  // projectConfigOff: the run's project config is kept from loading (projectConfig).
+  workerNote?(readOnly: boolean, projectConfigOff: boolean): string
   // A permission question fleet allows once itself, without asking the person; without it every question is asked.
   allowsUnasked?(ask: Ask): boolean
   // A parser per run: message boundaries can depend on earlier lines, and session is what the run asked to resume.

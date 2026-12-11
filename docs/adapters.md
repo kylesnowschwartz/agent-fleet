@@ -23,9 +23,9 @@ Steps:
    | `thinking` | The values a `thinking:` line may take; empty refuses the line |
    | `usageReports` | What a usage event counts: `each-call`, the tokens of one model call, which fleet sums; or `context-size`, the session's context so far, which fleet does not sum |
    | `modelRefused()` | Optional: given the resolved model value, why it cannot run; the message is refused with that text |
-   | `unsafeReadOnly` | Optional: a project folder whose presence refuses a read-only run |
-   | `readOnlyGuard` | Optional: a command run before a read-only run, whose output gives the environment that makes it safe |
-   | `workerNote()` | Optional: a short text, given whether the run is read-only, put before the first prompt of an agent's harness session; without it the prompt goes unchanged |
+   | `projectConfig` | Optional: a project folder the harness loads code from, and `env()`, the environment that keeps it from loading; a read-only run under such a folder runs with that environment |
+   | `readOnlyGuard` | Optional: a command run in the root folder before a read-only run, whose output gives the environment that makes it safe |
+   | `workerNote()` | Optional: a short text, given whether the run is read-only and whether its project config is kept from loading, put before the first prompt of an agent's harness session; without it the prompt goes unchanged |
    | `allowsUnasked()` | Optional: a permission question fleet allows once itself, without asking the person; without it every question is asked |
    | `relay` | `{}` without an npm package; in the npm case, `install` with the folder name, package, lockfile paths from step 1, and entry script |
    | `start()` | The command a run spawns. ACP: call `acpStart()` from `hooks/acp/spec.ts` with an `AcpSpec` that maps permission modes to the agent's modes; `installed` is the entry script in the npm case. Own format: the harness's own argv, with the prompt as `input` |

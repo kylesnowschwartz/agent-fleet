@@ -106,4 +106,5 @@ With no model line, a worker runs the model file's default, else the default tie
 - Codex in auto mode: the worker runs with the person's Codex permission profile, and Codex's own reviewer decides what leaves the sandbox.
 - Codex in other modes: a permission request shows as a dialog, except a plain `git add` or `git commit`.
 - Plan mode and `tools: read` are read-only.
+- A read-only Codex run in a folder with a project `.codex` folder starts. Codex loads none of that project's config, MCP servers or hooks, and does not load `AGENTS.md` itself: the worker's first prompt tells it to read `AGENTS.md`.
 - pi never asks for permission: a pi worker has no dialogs and runs its tools as the person, with no sandbox, outside read-only.

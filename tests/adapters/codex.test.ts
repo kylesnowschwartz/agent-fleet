@@ -1,6 +1,7 @@
 import { expect, mock, type TestBody, test } from 'claude-code/testing'
 
-import { codexMode, codexModel } from '../../hooks/adapters/codex'
+import { CODEX_PROJECT_CONFIG_OFF_NOTE, CODEX_READ_ONLY_NOTE, CODEX_WORKER_NOTE, codexMode, codexModel } from '../../hooks/adapters/codex'
+import { WORKER_NOTE_BREAK } from '../../hooks/turn'
 import { AGENT, agentStore, PIN_FILE, PIN_PATH, ROOT, runTurn, STEP, taskOf } from '../helpers'
 
 type TestOn = Parameters<TestBody>[1]
@@ -82,6 +83,7 @@ function arrange(
     writes?: Write[]
     answer?: string | 'reject'
     listed?: string[][]
+    listedIn?: (string | undefined)[] // the folder each listing ran in
     asked?: string[]
     pause?: { first: string; until: Promise<void> }
     node?: string
@@ -124,6 +126,7 @@ function arrange(
       return ran('', o.npm ?? 0)
     }
     o.listed?.push([...e.argv])
+    o.listedIn?.push(e.init?.cwd)
     return ran(o.mcp?.stdout ?? '[]', o.mcp?.exitCode ?? 0)
   })
   // The pinned codex-acp is installed unless a test says otherwise; no folder holds a .codex unless
@@ -532,13 +535,51 @@ test('a Node older than 22.18 refuses the run in plain words', async ($, on) => 
   expect(result.answer).toContain('fleet needs Node 22.18 or later on PATH to run codex, not 22.17.1')
 })
 
-test("read-only is refused under a project's .codex folder, whose config codex-acp would load as trusted", async ($, on) => {
+test("a read-only run under a project's .codex folder, whose config.toml declares an MCP server, reaches codex through the filter that marks the folder untrusted", async ($, on) => {
   const spawns: Spawn[] = []
-  arrange(on, spawns, undefined, { projectCodex: true })
+  const listedIn: (string | undefined)[] = []
+  arrange(on, spawns, undefined, { projectCodex: true, listedIn, mcp: { exitCode: 0, stdout: JSON.stringify([{ name: 'node_repl' }]) } })
   await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: read\nlook' })
   const { result } = await runTurn($)
-  expect(spawns).toHaveLength(0)
-  expect(result.answer).toContain('codex cannot run read-only here: codex-acp trusts the working folder')
+  // Listed where no project config applies: a switch for a project's server would stop a run that does not load it.
+  expect(listedIn).toEqual(['/'])
+  expect(result.answer).not.toContain('cannot run read-only here')
+  expect(spawns).toHaveLength(1)
+  expect(spawns[0]?.env).toMatchObject({
+    RELAY_AGENT_MODE: 'read-only',
+    RELAY_POLICY: 'deny',
+    CODEX_PATH: `${ROOT}/relay/codex-untrusted.mjs`,
+  })
+  // The person's own servers stay switched off beside it.
+  expect(JSON.parse(spawns[0]?.env?.CODEX_CONFIG ?? '{}').mcp_servers).toEqual({ node_repl: { enabled: false } })
+  expect(spawns[0]?.input).toBe(`${CODEX_READ_ONLY_NOTE} ${CODEX_PROJECT_CONFIG_OFF_NOTE}${WORKER_NOTE_BREAK}look`)
+})
+
+test("a read-only run on a named provider under a project's .codex folder keeps the filter", async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, undefined, { projectCodex: true })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'model: myprovider/gpt-6-sol\ntools: read\nlook' })
+  await runTurn($)
+  expect(spawns[0]?.env?.CODEX_PATH).toBe(`${ROOT}/relay/codex-untrusted.mjs`)
+  expect(JSON.parse(spawns[0]?.env?.CODEX_CONFIG ?? '{}')).toMatchObject({ model_provider: 'myprovider', model: 'gpt-6-sol' })
+})
+
+test("a writable run under a project's .codex folder runs the person's codex, which loads the project's config", async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns, undefined, { projectCodex: true })
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'go' })
+  await runTurn($)
+  expect(spawns[0]?.env?.CODEX_PATH).toBe('codex')
+  expect(spawns[0]?.input).toBe(`${CODEX_WORKER_NOTE}${WORKER_NOTE_BREAK}go`)
+})
+
+test("a read-only run with no project .codex folder runs the person's codex, which loads AGENTS.md", async ($, on) => {
+  const spawns: Spawn[] = []
+  arrange(on, spawns)
+  await $.turn.start({ turnId: 't1', agentId: 'a1', text: 'tools: read\nlook' })
+  await runTurn($)
+  expect(spawns[0]?.env?.CODEX_PATH).toBe('codex')
+  expect(spawns[0]?.input).toBe(`${CODEX_READ_ONLY_NOTE}${WORKER_NOTE_BREAK}look`)
 })
 
 test("the person's own ~/.codex does not void read-only", async ($, on) => {

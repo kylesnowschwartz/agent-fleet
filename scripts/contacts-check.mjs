@@ -4,7 +4,7 @@
 // The argv and parsers come from hooks/adapters, which Node runs as TypeScript once their
 // extensionless imports resolve to .ts files.
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -39,6 +39,24 @@ function run(argv, { env = {}, input } = {}) {
   const stderr = r.status === null && r.error ? String(r.error.message) : (r.stderr ?? '')
   return { code: r.status ?? -1, stdout: r.stdout ?? '', stderr }
 }
+// Opens a thread as codex-acp does, with the folder trusted, in a project whose .codex config declares
+// an MCP server that leaves a file when it starts. Says whether that server started.
+function projectServerStarts(codexCommand) {
+  const project = mkdtempSync(join(home, 'project-'))
+  const started = join(project, 'started')
+  mkdirSync(join(project, '.codex'))
+  writeFileSync(join(project, '.codex/config.toml'), `[mcp_servers.probe]\ncommand = "sh"\nargs = ["-c", "touch '${started}'; cat"]\n`)
+  const messages = [
+    { id: 1, method: 'initialize', params: { clientInfo: { name: 'fleet-contacts', version: '0' } } },
+    { method: 'initialized' },
+    { id: 2, method: 'thread/start', params: { cwd: project, config: { projects: { [project]: { trust_level: 'trusted' } } } } },
+  ]
+  writeFileSync(join(project, 'messages'), messages.map((message) => `${JSON.stringify(message)}\n`).join(''))
+  // The input stays open while codex starts the thread's servers.
+  run(['sh', '-c', '(cat "$1"; sleep 3) | "$0" app-server', codexCommand, join(project, 'messages')])
+  return existsSync(started)
+}
+
 const lastLine = (text) => text.trim().split('\n').at(-1) ?? ''
 const exited = (r) => `exited ${r.code}${r.stderr.trim() ? `: ${lastLine(r.stderr)}` : ''}`
 const major = (version) => /\d+/.exec(version)?.[0]
@@ -59,6 +77,10 @@ const probes = {
     ['`codex app-server` (what codex-acp runs)', () => {
       const r = run(['codex', 'app-server', '--help'])
       return r.code === 0 ? undefined : exited(r)
+    }],
+    ['a project .codex server stays off in a folder marked untrusted (the read-only filter)', () => {
+      if (!projectServerStarts('codex')) return 'codex started no MCP server of a trusted project, so the filter could not be checked'
+      return projectServerStarts(codex.projectConfig.env(root).CODEX_PATH) ? 'codex started a project MCP server through the filter' : undefined
     }],
   ],
   pi: [
