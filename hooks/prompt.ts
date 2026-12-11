@@ -189,6 +189,10 @@ const toolLines = (adapter: PromptAdapter) => Object.entries(adapter.tools).map(
 // The plugin's skill on briefing and checking a fleet agent: skills/delegate/SKILL.md.
 export const DELEGATE_SKILL = 'fleet:delegate'
 
+// How to pick a model line, for every harness: the description is what the orchestrator chooses from.
+export const MODEL_RULE =
+  ' Pick the model by the work: the most capable model offered for any work that needs judgement, reasoning, design or review; a lesser model only for clear, fully specified mechanical work; a specialised model when the task needs one.'
+
 // The model file's names whose model the harness still lists; with no list read yet, every name.
 function listedNames(adapter: TierAdapter, models: readonly string[], named: NamedModels | undefined): NamedModels | undefined {
   if (named === undefined) return undefined
@@ -212,7 +216,7 @@ export function descriptionOf(adapter: HelpAdapter, models: readonly string[], g
     : ''
   const when =
     ' Use it for work that benefits from a different model family, or to run coding slices in parallel without spending your own model.'
-  const skill = ` Load the \`${DELEGATE_SKILL}\` skill before starting the first fleet agent in a session.`
+  const skill = `${MODEL_RULE} Load the \`${DELEGATE_SKILL}\` skill before starting the first fleet agent in a session.`
   return `${adapter.about}${when}${skill} Top lines: ${top.join(' ')}; no tools line runs it writable.${names}${tiers} \`fleet-help\` for more.${steer}`
 }
 

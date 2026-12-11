@@ -1,6 +1,7 @@
 import { expect, type TestBody, test } from 'claude-code/testing'
 import { codex } from '../hooks/adapters/codex'
-import { defaultModel, descriptionOf, helpOf, modelOf } from '../hooks/prompt'
+import { pi } from '../hooks/adapters/pi'
+import { defaultModel, descriptionOf, helpOf, MODEL_RULE, modelOf } from '../hooks/prompt'
 import { arrange, lines, run, type Spawn, split } from './helpers'
 
 type On = Parameters<TestBody>[1]
@@ -147,4 +148,19 @@ test('the task shows the default tier model when no model line is given', async 
 
 test('a provider/id is a model id, never a tier word', () => {
   expect(modelOf(codex, 'daybreak/sol', LISTED)).toEqual({ model: 'daybreak/sol' })
+})
+
+test("each harness's description states how to pick a model by the work", () => {
+  for (const adapter of [codex, pi]) {
+    const description = descriptionOf(adapter, LISTED)
+    expect(description).toContain(MODEL_RULE)
+    expect(description).toContain('the most capable model offered for any work that needs judgement, reasoning, design or review')
+    expect(description).toContain('a lesser model only for clear, fully specified mechanical work')
+  }
+})
+
+test('the frontier tier is the one described for work that needs judgement', () => {
+  const description = descriptionOf(codex, LISTED)
+  expect(description).toContain('astra (frontier, for any work that needs judgement, reasoning, design or review)')
+  for (const tier of ['luna', 'terra', 'sol']) expect(codex.tiers.about[tier]).toContain('fully specified mechanical')
 })

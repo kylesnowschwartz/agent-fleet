@@ -9,7 +9,7 @@ Ask in plain language: "Have codex review src/api". With no option lines a worke
 | `model: <name>` | A model and thinking level named in the model file (see [Model file](model-file.md)) |
 | `model: <model>` | The Codex model, on the default model provider of your Codex config |
 | `model: <provider>/<id>` | Model `id` on the model provider `provider`, which must be a `[model_providers]` entry in your Codex config (`~/.codex/config.toml`), for example `myprovider/gpt-6-sol`. A provider name has only letters, digits, `_`, `-` and `.`; any other is refused. Tier words do not apply after the slash |
-| `model: <tier>` | The newest model of that tier that Codex lists: `luna` (fast), `terra` (balanced), `sol` (workhorse) or `astra` (frontier); a tier with no listed model is refused. With no model line, the first message runs the model file's default, else the newest listed `sol` model, then Codex's own default when none is listed; follow-ups keep the agent's model |
+| `model: <tier>` | The newest model of that tier that Codex lists: `luna` (fast), `terra` (balanced), `sol` (workhorse) or `astra` (frontier); a tier with no listed model is refused. `astra` is for any work that needs judgement, reasoning, design or review; the other tiers are for clear, fully specified mechanical work only. With no model line, the first message runs the model file's default, else the newest listed `sol` model, then Codex's own default when none is listed; follow-ups keep the agent's model |
 | `tools: read` | Read-only, whatever the permission mode |
 | `tools: write` | Writable: the same as no tools line. In plan mode the run stays read-only |
 | `thinking: <level>` | Reasoning effort, `minimal` to `persistent`; an unknown level is refused |

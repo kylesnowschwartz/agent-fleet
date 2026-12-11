@@ -121,10 +121,10 @@ export const codex = {
   },
   tiers: {
     about: {
-      luna: 'fast, for mechanical or easy tasks',
-      terra: 'balanced, for straightforward coding',
-      sol: 'workhorse, for everyday coding',
-      astra: 'frontier, for the hardest work',
+      luna: 'fast, only for small, fully specified mechanical edits',
+      terra: 'balanced, only for fully specified mechanical coding',
+      sol: 'workhorse, only for larger fully specified mechanical coding',
+      astra: 'frontier, for any work that needs judgement, reasoning, design or review',
     },
     default: 'sol',
     belongs: (id: string, tier: string) => id.endsWith(`-${tier}`),
